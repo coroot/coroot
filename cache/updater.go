@@ -25,10 +25,11 @@ import (
 )
 
 const (
-	QueryConcurrency    = 10
-	BackFillInterval    = 4 * timeseries.Hour
-	MinRefreshInterval  = timeseries.Minute
-	backfillConcurrency = 8
+	QueryConcurrency     = 10
+	BackFillInterval     = 4 * timeseries.Hour
+	MinRefreshInterval   = timeseries.Minute
+	backfillConcurrency  = 8
+	updateCheckpointSize = 64
 )
 
 var (
@@ -159,35 +160,56 @@ func (c *Cache) projectUpdateIteration(project *db.Project, step timeseries.Dura
 		c.byProject[project.Id].step = step
 		c.lock.Unlock()
 	}
-	wg := sync.WaitGroup{}
-	tasks := make(chan UpdateTask)
-	to := now.Add(-step)
-	for i := 0; i < QueryConcurrency; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for task := range tasks {
-				c.download(to, promClient, project.Id, step, task)
-			}
-		}()
-	}
+	tasks := make([]UpdateTask, 0, len(queries))
 	for _, q := range queries {
-		tasks <- UpdateTask{query: q, state: states[q.Query]}
+		tasks = append(tasks, UpdateTask{query: q, state: states[q.Query]})
 	}
-	close(tasks)
-	wg.Wait()
-
-	cacheTo, err := c.getMinUpdateTimeWithoutRecordingRules(project.Id)
+	err = runUpdateBatches(tasks, timeseries.Now, func(now timeseries.Time, task UpdateTask) {
+		c.download(now.Add(-step), promClient, project.Id, step, task)
+	}, func() error {
+		cacheTo, err := c.getMinUpdateTimeWithoutRecordingRules(project.Id)
+		if err != nil {
+			return err
+		}
+		if !cacheTo.IsZero() {
+			c.processRecordingRules(cacheTo, project, step, states)
+		}
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	if cacheTo.IsZero() {
-		return nil
-	}
-	c.processRecordingRules(cacheTo, project, step, states)
 	select {
 	case c.updates <- project.Id:
 	default:
+	}
+	return nil
+}
+
+// runUpdateBatches keeps slow sweeps from freezing the minimum cache watermark
+// at the previous sweep's start. Checkpoints never overlap in-flight batch reads.
+func runUpdateBatches(tasks []UpdateTask, now func() timeseries.Time, download func(timeseries.Time, UpdateTask), checkpoint func() error) error {
+	for first := 0; first < len(tasks); first += updateCheckpointSize {
+		batch := tasks[first:min(first+updateCheckpointSize, len(tasks))]
+		queue := make(chan UpdateTask)
+		var workers sync.WaitGroup
+		for i := 0; i < min(QueryConcurrency, len(batch)); i++ {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				for task := range queue {
+					download(now(), task)
+				}
+			}()
+		}
+		for _, task := range batch {
+			queue <- task
+		}
+		close(queue)
+		workers.Wait()
+		if err := checkpoint(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
