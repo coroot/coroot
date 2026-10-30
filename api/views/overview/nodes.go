@@ -17,6 +17,8 @@ type NetworkBandWidth struct {
 }
 
 type Node struct {
+	MachineID             string            `json:"machine_id"`
+	SystemUUID            string            `json:"system_uuid"`
 	Name                  string            `json:"name"`
 	ClusterId             string            `json:"cluster_id"`
 	ClusterName           string            `json:"cluster_name"`
@@ -46,6 +48,8 @@ func RenderNodes(w *model.World, project *db.Project) []Node {
 		}
 		node := Node{
 			Name:          name,
+			MachineID:     n.Id.MachineID,
+			SystemUUID:    n.Id.SystemUUID,
 			ClusterId:     n.ClusterId,
 			ClusterName:   w.ClusterName(n.ClusterId),
 			Status:        model.Indicator{Status: model.OK, Message: "up"},
