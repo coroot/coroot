@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
@@ -27,6 +28,11 @@ const (
 	MinRefreshInterval = timeseries.Minute
 )
 
+var (
+	backfillSlots      = make(chan struct{}, 2)
+	rangeBoundaryQuery = regexp.MustCompile(`(?i)\b(start|end)\s*\(`)
+)
+
 func (c *Cache) updater() {
 	workers := &sync.Map{}
 	for range time.Tick(time.Second) {
@@ -35,36 +41,41 @@ func (c *Cache) updater() {
 			klog.Errorln("failed to get projects:", err)
 			continue
 		}
-		ids := map[db.ProjectId]bool{}
-		for _, project := range projects {
-			if project.Multicluster() {
-				continue
-			}
-			ids[project.Id] = true
-			promClient, err := c.getPromClient(project)
-			if err != nil {
-				klog.Warningln(err)
-				continue
-			}
-			step, err := getScrapeInterval(promClient)
-			promClient.Close()
-			if err != nil {
-				klog.Errorln(err)
-				continue
-			}
-			_, ok := workers.Load(project.Id)
-			workers.Store(project.Id, project)
-			if !ok {
-				go c.updaterWorker(workers, project.Id, step)
-			}
-		}
-		workers.Range(func(key, value interface{}) bool {
-			if !ids[key.(db.ProjectId)] {
-				workers.Delete(key)
-			}
-			return true
-		})
+		c.reconcileWorkers(workers, projects)
 	}
+}
+
+func (c *Cache) reconcileWorkers(workers *sync.Map, projects map[string]*db.Project) {
+	ids := map[db.ProjectId]bool{}
+	for _, project := range projects {
+		if project.Multicluster() {
+			continue
+		}
+		ids[project.Id] = true
+		if _, ok := workers.Load(project.Id); ok {
+			workers.Store(project.Id, project)
+			continue
+		}
+		promClient, err := c.getPromClient(project)
+		if err != nil {
+			klog.Warningln(err)
+			continue
+		}
+		step, err := getScrapeInterval(promClient)
+		promClient.Close()
+		if err != nil {
+			klog.Errorln(err)
+			continue
+		}
+		workers.Store(project.Id, project)
+		go c.updaterWorker(workers, project.Id, step)
+	}
+	workers.Range(func(key, value interface{}) bool {
+		if !ids[key.(db.ProjectId)] {
+			workers.Delete(key)
+		}
+		return true
+	})
 }
 
 type UpdateTask struct {
@@ -222,8 +233,22 @@ func (c *Cache) download(to timeseries.Time, promClient prom.Client, projectId d
 		from = to.Add(-BackFillInterval)
 	}
 	ctx := context.Background()
-	for _, i := range calcIntervals(from, step, to, jitter) {
-		vs, err := promClient.QueryRange(ctx, task.query.Query, task.query.Labels.Has, i.chunkTs, i.toTs, step)
+	intervals := calcIntervals(from, step, to, jitter)
+	if len(intervals) == 0 {
+		return
+	}
+	batchSize := 1
+	_, isPrometheus := promClient.(*prom.HttpClient)
+	if isPrometheus && len(intervals) > 1 && !rangeBoundaryQuery.MatchString(task.query.Query) {
+		// Bound the number of retained multi-chunk responses while fetching and writing.
+		backfillSlots <- struct{}{}
+		defer func() { <-backfillSlots }()
+		batchSize = len(intervals)
+	}
+	for first := 0; first < len(intervals); first += batchSize {
+		last := min(first+batchSize, len(intervals))
+		batch := intervals[first:last]
+		vs, err := promClient.QueryRange(ctx, task.query.Query, task.query.Labels.Has, batch[0].chunkTs, batch[len(batch)-1].toTs, step)
 		if err != nil {
 			klog.Errorln("failed to query prometheus:", err)
 			task.state.LastError = err.Error()
@@ -232,20 +257,22 @@ func (c *Cache) download(to timeseries.Time, promClient prom.Client, projectId d
 			}
 			return
 		}
-		chunkEnd := i.chunkTs.Add(timeseries.Duration(pointsCount-1) * step)
-		finalized := chunkEnd == i.toTs
-		err = c.writeChunk(projectId, hash, i.chunkTs, pointsCount, step, finalized, vs)
-		if err != nil {
-			klog.Errorln("failed to save chunk:", err)
-			return
-		}
+		for _, i := range batch {
+			chunkEnd := i.chunkTs.Add(timeseries.Duration(pointsCount-1) * step)
+			finalized := chunkEnd == i.toTs
+			err = c.writeChunk(projectId, hash, i.chunkTs, pointsCount, step, finalized, vs)
+			if err != nil {
+				klog.Errorln("failed to save chunk:", err)
+				return
+			}
 
-		task.state.LastTs = i.toTs
-		task.state.LastError = ""
-		err = c.saveState(task.state)
-		if err != nil {
-			klog.Errorln("failed to save state:", err)
-			return
+			task.state.LastTs = i.toTs
+			task.state.LastError = ""
+			err = c.saveState(task.state)
+			if err != nil {
+				klog.Errorln("failed to save state:", err)
+				return
+			}
 		}
 	}
 }
