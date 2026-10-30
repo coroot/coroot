@@ -23,6 +23,8 @@ import (
 
 type unbatchedClient struct{ prom.Client }
 
+const truncatedRangeResponse = -1
+
 func backfillCache(t *testing.T) (*Cache, db.ProjectId) {
 	t.Helper()
 	dir := t.TempDir()
@@ -56,6 +58,12 @@ func backfillGatewayServer(t *testing.T, to timeseries.Time, failure bool, gatew
 		calls = append(calls, interval{chunkTs: timeseries.Time(f), toTs: timeseries.Time(e)})
 		lock.Unlock()
 		if gateway != 0 && e-f >= int64(maxRange) {
+			if gateway == truncatedRangeResponse {
+				w.Header().Set("Content-Length", "1000")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"status":"success",`))
+				return
+			}
 			w.WriteHeader(gateway)
 			if gateway == http.StatusGatewayTimeout {
 				_, _ = w.Write([]byte("<html>gateway timeout</html>"))
@@ -226,7 +234,7 @@ func TestBackfillBoundsConcurrentWideResponses(t *testing.T) {
 }
 
 func TestBackfillSplitsGatewayFailuresWithoutChangingSamples(t *testing.T) {
-	for _, status := range []int{http.StatusBadGateway, http.StatusGatewayTimeout} {
+	for _, status := range []int{http.StatusBadGateway, http.StatusGatewayTimeout, truncatedRangeResponse} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			step := 15 * timeseries.Second
 			to := timeseries.Time(1700000000).Truncate(step)
@@ -255,7 +263,7 @@ func TestBackfillSplitsGatewayFailuresWithoutChangingSamples(t *testing.T) {
 }
 
 func TestBackfillGatewayOutageIsBoundedAndNeverAdvancesState(t *testing.T) {
-	for _, status := range []int{http.StatusBadGateway, http.StatusGatewayTimeout, http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable} {
+	for _, status := range []int{http.StatusBadGateway, http.StatusGatewayTimeout, truncatedRangeResponse, http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			c, p := backfillCache(t)
 			step := 15 * timeseries.Second
@@ -271,7 +279,7 @@ func TestBackfillGatewayOutageIsBoundedAndNeverAdvancesState(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, before, states[task.query.Query].LastTs)
 			require.NotEmpty(t, states[task.query.Query].LastError)
-			if status == http.StatusBadGateway || status == http.StatusGatewayTimeout {
+			if status == http.StatusBadGateway || status == http.StatusGatewayTimeout || status == truncatedRangeResponse {
 				require.LessOrEqual(t, len(calls()), 6)
 				require.Greater(t, len(calls()), 1)
 				require.Less(t, calls()[len(calls())-1].toTs.Sub(calls()[len(calls())-1].chunkTs), chunk.Size)

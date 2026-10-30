@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path"
@@ -253,7 +254,7 @@ func (c *Cache) download(to timeseries.Time, promClient prom.Client, projectId d
 		vs, err := promClient.QueryRange(ctx, task.query.Query, task.query.Labels.Has, batch[0].chunkTs, batch[len(batch)-1].toTs, step)
 		if err != nil {
 			var gateway *prom.HTTPError
-			if len(batch) > 1 && errors.As(err, &gateway) && (gateway.StatusCode == 502 || gateway.StatusCode == 504) {
+			if len(batch) > 1 && (errors.Is(err, io.ErrUnexpectedEOF) || (errors.As(err, &gateway) && (gateway.StatusCode == 502 || gateway.StatusCode == 504))) {
 				batchSize = (len(batch) + 1) / 2
 				klog.Warningf("backfill gateway failure; reducing range to %d cache chunks", batchSize)
 				continue
