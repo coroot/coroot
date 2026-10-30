@@ -37,6 +37,11 @@ func backfillCache(t *testing.T) (*Cache, db.ProjectId) {
 
 func backfillServer(t *testing.T, to timeseries.Time, failure bool) (prom.Client, func() []interval) {
 	t.Helper()
+	return backfillGatewayServer(t, to, failure, 0, 0)
+}
+
+func backfillGatewayServer(t *testing.T, to timeseries.Time, failure bool, gateway int, maxRange timeseries.Duration) (prom.Client, func() []interval) {
+	t.Helper()
 	var lock sync.Mutex
 	var calls []interval
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +55,15 @@ func backfillServer(t *testing.T, to timeseries.Time, failure bool) (prom.Client
 		lock.Lock()
 		calls = append(calls, interval{chunkTs: timeseries.Time(f), toTs: timeseries.Time(e)})
 		lock.Unlock()
+		if gateway != 0 && e-f >= int64(maxRange) {
+			w.WriteHeader(gateway)
+			if gateway == http.StatusGatewayTimeout {
+				_, _ = w.Write([]byte("<html>gateway timeout</html>"))
+			} else {
+				_, _ = w.Write([]byte(`{"status":"error","error":"gateway fixture"}`))
+			}
+			return
+		}
 		if failure {
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = w.Write([]byte(`{"status":"error","error":"test throttled"}`))
@@ -209,4 +223,61 @@ func TestBackfillBoundsConcurrentWideResponses(t *testing.T) {
 	}
 	close(release)
 	wg.Wait()
+}
+
+func TestBackfillSplitsGatewayFailuresWithoutChangingSamples(t *testing.T) {
+	for _, status := range []int{http.StatusBadGateway, http.StatusGatewayTimeout} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			step := 15 * timeseries.Second
+			to := timeseries.Time(1700000000).Truncate(step)
+			from := to.Add(-BackFillInterval)
+			adaptive, p := backfillCache(t)
+			legacy, _ := backfillCache(t)
+			client, calls := backfillGatewayServer(t, to, false, status, timeseries.Hour)
+			normal, _ := backfillServer(t, to, false)
+			task := backfillTask(p, "test_metric", from)
+			reference := backfillTask(p, "test_metric", from)
+			adaptive.download(to, client, p, step, task)
+			legacy.download(to, unbatchedClient{normal}, p, step, reference)
+			_, jitter := QueryId(p, task.query.Query)
+			intervals := calcIntervals(from, step, to, jitter)
+			require.Greater(t, len(calls()), 1)
+			require.Less(t, len(calls()), len(intervals))
+			require.Equal(t, reference.state.LastTs, task.state.LastTs)
+			require.Empty(t, task.state.LastError)
+			for _, i := range intervals {
+				for _, fill := range []timeseries.FillFunc{timeseries.FillAny, timeseries.FillSum, timeseries.FillAvg} {
+					require.Equal(t, cachedValues(t, legacy, p, task.query.Query, i.chunkTs, i.toTs, fill), cachedValues(t, adaptive, p, task.query.Query, i.chunkTs, i.toTs, fill))
+				}
+			}
+		})
+	}
+}
+
+func TestBackfillGatewayOutageIsBoundedAndNeverAdvancesState(t *testing.T) {
+	for _, status := range []int{http.StatusBadGateway, http.StatusGatewayTimeout, http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			c, p := backfillCache(t)
+			step := 15 * timeseries.Second
+			to := timeseries.Time(1700000000).Truncate(step)
+			task := backfillTask(p, "test_metric", to.Add(-BackFillInterval))
+			before := task.state.LastTs
+			require.NoError(t, c.saveState(task.state))
+			client, calls := backfillGatewayServer(t, to, false, status, 0)
+			c.download(to, client, p, step, task)
+			require.Equal(t, before, task.state.LastTs)
+			require.Empty(t, c.byProject[p].queries)
+			states, err := c.loadStates(p)
+			require.NoError(t, err)
+			require.Equal(t, before, states[task.query.Query].LastTs)
+			require.NotEmpty(t, states[task.query.Query].LastError)
+			if status == http.StatusBadGateway || status == http.StatusGatewayTimeout {
+				require.LessOrEqual(t, len(calls()), 6)
+				require.Greater(t, len(calls()), 1)
+				require.Less(t, calls()[len(calls())-1].toTs.Sub(calls()[len(calls())-1].chunkTs), chunk.Size)
+			} else {
+				require.Len(t, calls(), 1)
+			}
+		})
+	}
 }

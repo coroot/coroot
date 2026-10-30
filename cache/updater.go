@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -246,11 +247,17 @@ func (c *Cache) download(to timeseries.Time, promClient prom.Client, projectId d
 		defer func() { <-backfillSlots }()
 		batchSize = len(intervals)
 	}
-	for first := 0; first < len(intervals); first += batchSize {
+	for first := 0; first < len(intervals); {
 		last := min(first+batchSize, len(intervals))
 		batch := intervals[first:last]
 		vs, err := promClient.QueryRange(ctx, task.query.Query, task.query.Labels.Has, batch[0].chunkTs, batch[len(batch)-1].toTs, step)
 		if err != nil {
+			var gateway *prom.HTTPError
+			if len(batch) > 1 && errors.As(err, &gateway) && (gateway.StatusCode == 502 || gateway.StatusCode == 504) {
+				batchSize = (len(batch) + 1) / 2
+				klog.Warningf("backfill gateway failure; reducing range to %d cache chunks", batchSize)
+				continue
+			}
 			klog.Errorln("failed to query prometheus:", err)
 			task.state.LastError = err.Error()
 			if err = c.saveState(task.state); err != nil {
@@ -275,6 +282,7 @@ func (c *Cache) download(to timeseries.Time, promClient prom.Client, projectId d
 				return
 			}
 		}
+		first = last
 	}
 }
 

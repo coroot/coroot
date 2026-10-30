@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -29,6 +28,14 @@ type HttpClient struct {
 	url        url.URL
 	httpClient *http.Client
 }
+
+// HTTPError retains the backend status without changing existing error messages.
+type HTTPError struct {
+	StatusCode int
+	Message    string
+}
+
+func (e *HTTPError) Error() string { return e.Message }
 
 func (c *HttpClient) Ping(ctx context.Context) error {
 	now := timeseries.Now()
@@ -81,9 +88,9 @@ func (c *HttpClient) QueryRange(ctx context.Context, query string, filterLabels 
 		}
 		_ = json.Unmarshal(d, &j)
 		if j.Error != "" {
-			return nil, fmt.Errorf("%s", j.Error)
+			return nil, &HTTPError{StatusCode: resp.StatusCode, Message: j.Error}
 		}
-		return nil, errors.New(resp.Status)
+		return nil, &HTTPError{StatusCode: resp.StatusCode, Message: resp.Status}
 	}
 	buf := pool.Get().(*bytes.Buffer)
 	buf.Reset()
