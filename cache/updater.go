@@ -23,13 +23,14 @@ import (
 )
 
 const (
-	QueryConcurrency   = 10
-	BackFillInterval   = 4 * timeseries.Hour
-	MinRefreshInterval = timeseries.Minute
+	QueryConcurrency    = 10
+	BackFillInterval    = 4 * timeseries.Hour
+	MinRefreshInterval  = timeseries.Minute
+	backfillConcurrency = 8
 )
 
 var (
-	backfillSlots      = make(chan struct{}, 2)
+	backfillSlots      = make(chan struct{}, backfillConcurrency)
 	rangeBoundaryQuery = regexp.MustCompile(`(?i)\b(start|end)\s*\(`)
 )
 

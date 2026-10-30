@@ -174,7 +174,7 @@ func TestBackfillKeepsRangeBoundaryQueriesSeparate(t *testing.T) {
 
 func TestBackfillBoundsConcurrentWideResponses(t *testing.T) {
 	// Empty data still exercises the response admission limit without extra disk work.
-	entered := make(chan struct{}, 3)
+	entered := make(chan struct{}, backfillConcurrency+1)
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		entered <- struct{}{}
@@ -186,7 +186,7 @@ func TestBackfillBoundsConcurrentWideResponses(t *testing.T) {
 	require.NoError(t, err)
 	defer client.Close()
 	var wg sync.WaitGroup
-	for n := 0; n < 3; n++ {
+	for n := 0; n < backfillConcurrency+1; n++ {
 		c, p := backfillCache(t)
 		wg.Add(1)
 		go func() {
@@ -194,7 +194,7 @@ func TestBackfillBoundsConcurrentWideResponses(t *testing.T) {
 			c.download(1700000000, client, p, 15*timeseries.Second, backfillTask(p, "test_metric", 1699985600))
 		}()
 	}
-	for n := 0; n < 2; n++ {
+	for n := 0; n < backfillConcurrency; n++ {
 		select {
 		case <-entered:
 		case <-time.After(5 * time.Second):
@@ -204,7 +204,7 @@ func TestBackfillBoundsConcurrentWideResponses(t *testing.T) {
 	}
 	select {
 	case <-entered:
-		t.Error("more than two wide responses admitted")
+		t.Error("wide response concurrency limit exceeded")
 	case <-time.After(200 * time.Millisecond):
 	}
 	close(release)
