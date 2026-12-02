@@ -119,6 +119,7 @@ spec:
 #      key:  # Key of the secret to select from (e.g., 'tls.key').
 
 #  disableBuiltinAlerts: false # Disable all built-in alerting rules on startup.
+#  disableCloudPricingUpdates: false # Don't download cloud pricing data.
 
 # Coroot stores Traces, Logs, Profiles (and optionally Metrics) in ClickHouse.
 # Their retention is managed by setting a Time-To-Live (TTL) for the corresponding Clickhouse tables.  

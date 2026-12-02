@@ -35,13 +35,20 @@ type Manager struct {
 	model   *Model
 }
 
-func NewManager(dataDir string) (*Manager, error) {
+func NewManager(dataDir string, disableUpdates bool) (*Manager, error) {
 	if err := utils.CreateDirectoryIfNotExists(dataDir); err != nil {
 		return nil, err
 	}
 	var err error
 	m := &Manager{dataDir: dataDir}
 	m.model, err = loadFromFile(path.Join(dataDir, dumpFileName))
+	if disableUpdates {
+		if err != nil && !os.IsNotExist(err) {
+			klog.Warningln("failed to load cloud pricing:", err)
+		}
+		klog.Infoln("cloud pricing updates are disabled")
+		return m, nil
+	}
 	if err != nil {
 		if os.IsNotExist(err) {
 			err = m.updateModel()
@@ -61,6 +68,12 @@ func NewManager(dataDir string) (*Manager, error) {
 		}
 	}()
 	return m, nil
+}
+
+func (mgr *Manager) Available() bool {
+	mgr.lock.Lock()
+	defer mgr.lock.Unlock()
+	return mgr.model != nil
 }
 
 func (mgr *Manager) GetNodePrice(settings *db.CustomCloudPricing, node *model.Node) *model.NodePrice {

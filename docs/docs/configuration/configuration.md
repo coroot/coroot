@@ -43,6 +43,7 @@ For instance, the `projects` parameter (a list of predefined projects) can only 
 | --do-not-check-for-deployments       | DO_NOT_CHECK_FOR_DEPLOYMENTS       | false         | Do not check for new deployments.                                                                                                                                               |
 | --do-not-check-for-updates           | DO_NOT_CHECK_FOR_UPDATES           | false         | Do not check for new versions.                                                                                                                                                  |
 | --disable-builtin-alerts             | DISABLE_BUILTIN_ALERTS             | false         | Disable all built-in alerting rules for all projects on startup.                                                                                                                |
+| --disable-cloud-pricing-updates      | DISABLE_CLOUD_PRICING_UPDATES      | false         | Don't download cloud pricing data (the previously downloaded data is still used).                                                                                               |
 | --auth-anonymous-role                | AUTH_ANONYMOUS_ROLE                |               | Disable authentication and assign one of the following roles to the anonymous user: Admin, Editor, or Viewer.                                                                   |
 | --auth-bootstrap-admin-password      | AUTH_BOOTSTRAP_ADMIN_PASSWORD      |               | Password for the default Admin user.                                                                                                                                            |
 | --license-key                        | LICENSE_KEY                        |               | License key for Coroot Enterprise Edition.                                                                                                                                      |
@@ -162,6 +163,7 @@ do_not_check_for_deployments: false # Do not check for new deployments.
 do_not_check_for_updates: false     # Do not check for new versions.
 disable_usage_statistics: false     # Disable anonymous usage statistics.
 disableBuiltinAlerts: false       # Disable all built-in alerting rules for all projects on startup.
+disableCloudPricingUpdates: false # Don't download cloud pricing data.
 
 license_key: # License key for Coroot Enterprise Edition.
 

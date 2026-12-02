@@ -35,6 +35,8 @@ type World struct {
 	ProjectNamesById map[string]string
 
 	UnavailableClusters []string
+
+	CloudPricingUnavailable bool
 }
 
 func NewWorld(from, to timeseries.Time, step, rawStep timeseries.Duration) *World {

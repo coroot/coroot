@@ -43,10 +43,11 @@ type Config struct {
 
 	Projects []Project `yaml:"projects"`
 
-	DoNotCheckForDeployments bool `yaml:"do_not_check_for_deployments"`
-	DoNotCheckForUpdates     bool `yaml:"do_not_check_for_updates"`
-	DisableUsageStatistics   bool `yaml:"disable_usage_statistics"`
-	DisableBuiltinAlerts     bool `yaml:"disableBuiltinAlerts"`
+	DoNotCheckForDeployments   bool `yaml:"do_not_check_for_deployments"`
+	DoNotCheckForUpdates       bool `yaml:"do_not_check_for_updates"`
+	DisableUsageStatistics     bool `yaml:"disable_usage_statistics"`
+	DisableBuiltinAlerts       bool `yaml:"disableBuiltinAlerts"`
+	DisableCloudPricingUpdates bool `yaml:"disableCloudPricingUpdates"`
 
 	DeveloperMode bool `yaml:"developer_mode"`
 

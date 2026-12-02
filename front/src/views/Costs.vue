@@ -1,6 +1,11 @@
 <template>
     <Views :loading="loading" :error="error">
-        <v-alert v-if="!loading && !error && !nodes.length" color="info" outlined text>
+        <v-alert v-if="no_pricing_data" color="warning" outlined text>
+            Cloud pricing data is not available, so the costs of AWS, GCP, and Azure nodes cannot be calculated. Coroot either failed to download it
+            or pricing updates are disabled (<code>disableCloudPricingUpdates</code>) and there is no previously downloaded data.
+        </v-alert>
+
+        <v-alert v-else-if="!loading && !error && !nodes.length" color="info" outlined text>
             Coroot currently supports cost monitoring for services running on AWS, GCP, and Azure. The agent on each node requires access to the cloud
             metadata service to obtain instance metadata, such as region, availability zone, and instance type.
         </v-alert>
@@ -32,6 +37,7 @@ export default {
             loading: false,
             error: '',
             custom_pricing: false,
+            no_pricing_data: false,
         };
     },
 
@@ -51,6 +57,7 @@ export default {
                     return;
                 }
                 this.custom_pricing = data.costs.custom_pricing;
+                this.no_pricing_data = data.costs.no_pricing_data;
                 this.nodes = data.costs.nodes || [];
                 this.applications = data.costs.applications || [];
             });

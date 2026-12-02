@@ -31,6 +31,7 @@ var (
 	doNotCheckForUpdates                        = kingpin.Flag("do-not-check-for-updates", "Don't check for new versions").Envar("DO_NOT_CHECK_FOR_UPDATES").Bool()
 	disableUsageStatistics                      = kingpin.Flag("disable-usage-statistics", "Disable usage statistics").Envar("DISABLE_USAGE_STATISTICS").Bool()
 	disableBuiltinAlerts                        = kingpin.Flag("disable-builtin-alerts", "Disable all built-in alerting rules").Envar("DISABLE_BUILTIN_ALERTS").Bool()
+	disableCloudPricingUpdates                  = kingpin.Flag("disable-cloud-pricing-updates", "Don't download cloud pricing data").Envar("DISABLE_CLOUD_PRICING_UPDATES").Bool()
 	authAnonymousRole                           = kingpin.Flag("auth-anonymous-role", "Disable authentication and assign one of the following roles to the anonymous user: Admin, Editor, or Viewer.").Envar("AUTH_ANONYMOUS_ROLE").String()
 	authBootstrapAdminPassword                  = kingpin.Flag("auth-bootstrap-admin-password", "Password for the default Admin user").Envar("AUTH_BOOTSTRAP_ADMIN_PASSWORD").String()
 	developerMode                               = kingpin.Flag("developer-mode", "If enabled, Coroot will not use embedded static assets").Envar("DEVELOPER_MODE").Bool()
@@ -129,6 +130,9 @@ func (cfg *Config) ApplyFlags() {
 	}
 	if *disableBuiltinAlerts {
 		cfg.DisableBuiltinAlerts = *disableBuiltinAlerts
+	}
+	if *disableCloudPricingUpdates {
+		cfg.DisableCloudPricingUpdates = *disableCloudPricingUpdates
 	}
 	if *authAnonymousRole != "" {
 		cfg.Auth.AnonymousRole = *authAnonymousRole
