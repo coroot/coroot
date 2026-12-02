@@ -132,7 +132,7 @@ func main() {
 		os.Exit(0)
 	}()
 
-	pricing, err := cloud_pricing.NewManager(path.Join(cfg.DataDir, "cloud-pricing"))
+	pricing, err := cloud_pricing.NewManager(path.Join(cfg.DataDir, "cloud-pricing"), cfg.DisableCloudPricingUpdates)
 	if err != nil {
 		klog.Exitln(err)
 	}

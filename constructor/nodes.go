@@ -120,6 +120,7 @@ func (c *Constructor) loadNodes(w *model.World, metrics map[string][]*model.Metr
 		}
 	}
 	if c.pricing != nil {
+		w.CloudPricingUnavailable = !c.pricing.Available()
 		for _, n := range w.Nodes {
 			n.Price = c.pricing.GetNodePrice(project.Settings.CustomCloudPricing, n)
 			n.DataTransferPrice = c.pricing.GetDataTransferPrice(n)

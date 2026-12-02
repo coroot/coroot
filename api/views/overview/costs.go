@@ -17,6 +17,7 @@ type Costs struct {
 	Nodes         []*NodeCosts        `json:"nodes"`
 	Applications  []*ApplicationCosts `json:"applications"`
 	CustomPricing bool                `json:"custom_pricing"`
+	NoPricingData bool                `json:"no_pricing_data"`
 }
 
 type NodeCosts struct {
@@ -98,6 +99,12 @@ func renderCosts(w *model.World) *Costs {
 
 	for _, n := range w.Nodes {
 		if n.Price == nil {
+			if w.CloudPricingUnavailable {
+				switch strings.ToLower(n.CloudProvider.Value()) {
+				case "aws", "gcp", "azure":
+					res.NoPricingData = true
+				}
+			}
 			continue
 		}
 		if n.Price.Custom {
