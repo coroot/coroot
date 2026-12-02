@@ -12,9 +12,14 @@
             <span class="font-weight-medium">{{ userName }}</span
             >.
         </p>
-        <p class="grey--text caption text-center mb-8">
+        <p class="grey--text caption text-center mb-4">
             It will be able to read data from any project you have permission to view, until access is revoked.
         </p>
+        <v-alert v-if="redirectTarget" type="warning" outlined dense text class="mb-8">
+            Access will be granted to
+            <span class="font-weight-bold">{{ redirectTarget }}</span
+            >. Authorize only if you started this connection yourself and recognize this address.
+        </v-alert>
 
         <form method="POST" :action="formAction" ref="form">
             <input v-for="(v, k) in formFields" :key="k" type="hidden" :name="k" :value="v" />
@@ -44,6 +49,14 @@ export default {
         },
         userName() {
             return this.$route.query.user_name || '';
+        },
+        redirectTarget() {
+            try {
+                const u = new URL(this.$route.query.redirect_uri);
+                return ['http:', 'https:'].includes(u.protocol) ? u.host : u.protocol + '//';
+            } catch {
+                return '';
+            }
         },
         formAction() {
             return this.$coroot.base_path + 'oauth/authorize';

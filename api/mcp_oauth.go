@@ -258,11 +258,11 @@ func (api *Api) MCPOAuthAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.ResponseType != "code" {
-		mcpRedirectErr(w, r, req.RedirectURI, req.State, oauthErrUnsupportedResponseType, "")
+		mcpOAuthError(w, http.StatusBadRequest, oauthErrUnsupportedResponseType, "")
 		return
 	}
 	if req.CodeChallenge == "" || req.CodeChallengeMethod != "S256" {
-		mcpRedirectErr(w, r, req.RedirectURI, req.State, oauthErrInvalidRequest, "PKCE S256 required")
+		mcpOAuthError(w, http.StatusBadRequest, oauthErrInvalidRequest, "PKCE S256 required")
 		return
 	}
 
