@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/coroot/coroot/clickhouse"
@@ -21,6 +22,8 @@ import (
 	"github.com/coroot/coroot/utils"
 	"github.com/prometheus/prometheus/promql/parser"
 )
+
+const hidden = "<hidden>"
 
 var (
 	promqlParser = parser.NewParser(parser.Options{})
@@ -378,16 +381,20 @@ func (f *IntegrationFormPrometheus) Get(project *db.Project, masked bool) {
 		return
 	}
 	if masked {
-		f.Url = "http://<hidden>"
+		f.Url = "http://" + hidden
 		if f.BasicAuth != nil {
-			f.BasicAuth.User = "<hidden>"
-			f.BasicAuth.Password = "<hidden>"
+			ba := *f.BasicAuth
+			ba.User = hidden
+			ba.Password = hidden
+			f.BasicAuth = &ba
 		}
-		for i := range f.CustomHeaders {
-			f.CustomHeaders[i].Value = "<hidden>"
+		ch := slices.Clone(f.CustomHeaders)
+		for i := range ch {
+			ch[i].Value = hidden
 		}
+		f.CustomHeaders = ch
 		if f.RemoteWriteUrl != "" {
-			f.RemoteWriteUrl = "<hidden>"
+			f.RemoteWriteUrl = hidden
 		}
 	}
 }
@@ -442,9 +449,9 @@ func (f *IntegrationFormClickhouse) Get(project *db.Project, masked bool) {
 		f.Auth.User = "default"
 	}
 	if masked {
-		f.Addr = "<hidden>"
-		f.Auth.User = "<hidden>"
-		f.Auth.Password = "<hidden>"
+		f.Addr = hidden
+		f.Auth.User = hidden
+		f.Auth.Password = hidden
 	}
 }
 
@@ -489,8 +496,8 @@ func (f *IntegrationFormAWS) Get(project *db.Project, masked bool) {
 		f.IntegrationAWS = *cfg
 	}
 	if masked {
-		f.AccessKeyID = "<hidden>"
-		f.SecretAccessKey = "<hidden>"
+		f.AccessKeyID = hidden
+		f.SecretAccessKey = hidden
 	}
 }
 
@@ -532,7 +539,7 @@ func (f *IntegrationFormSlack) Get(project *db.Project, masked bool) {
 	}
 	f.IntegrationSlack = *cfg
 	if masked {
-		f.Token = "<hidden>"
+		f.Token = hidden
 	}
 }
 
@@ -589,7 +596,7 @@ func (f *IntegrationFormTeams) Get(project *db.Project, masked bool) {
 	for i, ch := range channels {
 		f.Channels[i] = ch
 		if masked {
-			f.Channels[i].WebhookUrl = "<hidden>"
+			f.Channels[i].WebhookUrl = hidden
 		}
 	}
 }
@@ -639,7 +646,7 @@ func (f *IntegrationFormPagerduty) Get(project *db.Project, masked bool) {
 	}
 	f.IntegrationPagerduty = *cfg
 	if masked {
-		f.IntegrationKey = "<hidden>"
+		f.IntegrationKey = hidden
 	}
 }
 
@@ -676,7 +683,7 @@ func (f *IntegrationFormOpsgenie) Get(project *db.Project, masked bool) {
 	}
 	f.IntegrationOpsgenie = *cfg
 	if masked {
-		f.ApiKey = "<hidden>"
+		f.ApiKey = hidden
 	}
 }
 
@@ -714,7 +721,7 @@ func (f *IntegrationFormWebhook) Get(project *db.Project, masked bool) {
 	}
 	f.IntegrationWebhook = *cfg
 	if masked {
-		f.Url = "<hidden>"
+		f.Url = hidden
 	}
 }
 
