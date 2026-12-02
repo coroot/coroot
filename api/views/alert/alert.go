@@ -190,6 +190,9 @@ func alertCluster(w *model.World, a *model.Alert) string {
 		return w.ClusterName(a.ApplicationId.ClusterId)
 	}
 	for _, d := range a.Details {
+		if d.Name == "Cluster" {
+			return d.Value
+		}
 		if d.Name != "KubernetesEventsQuery" {
 			continue
 		}

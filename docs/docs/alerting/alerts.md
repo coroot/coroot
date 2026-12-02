@@ -13,12 +13,13 @@ The Alerts page displays a list of both firing and resolved alerts within the se
 
 Coroot evaluates alerting rules on every data collection cycle. Each rule defines a source, a set of matching applications, and a severity level.
 
-There are four types of alert sources:
+There are five types of alert sources:
 
 * **Check-based alerts**: Coroot runs a set of built-in inspections (checks) for every application, such as CPU utilization, instance availability, or database latency. When a check exceeds its threshold, the corresponding alert fires.
 * **Log-based alerts**: Coroot automatically detects new error and fatal log patterns using its log pattern detection engine. When a new pattern appears with enough occurrences, an alert fires. Optionally, patterns can be evaluated by AI to reduce noise.
 * **Kubernetes events-based alerts**: Coroot monitors Kubernetes events (e.g., FailedScheduling, BackOff, Unhealthy) collected by coroot-cluster-agent and fires alerts when Warning events are detected. Events are automatically grouped by application and reason, so multiple pods of the same Deployment produce a single alert rather than an alert storm. Events of objects that don't belong to an application (e.g., NodeNotReady on nodes) are grouped by namespace, kind, and reason, because a single node failure typically affects many objects at once and would otherwise cause an alert storm. Events of applications that aren't monitored (Jobs, CronJobs, static pods, agent sandboxes) are ignored.
 * **PromQL-based alerts**: Custom alerting rules based on PromQL expressions. This allows you to alert on any metric available in your Prometheus-compatible data source.
+* **Data source availability alerts**: Coroot checks every minute that Prometheus and ClickHouse of the project can be reached and fires an alert for each data source that is unavailable. In a [multi-cluster](/configuration/multi-cluster) project, the data sources of every member project are checked.
 
 ### Evaluation flow
 
@@ -36,7 +37,7 @@ To manage alerting rules, navigate to the **Alerts** page and click **Alerting R
 Each rule has the following settings:
 
 * **Name**: A descriptive name for the rule.
-* **Source**: The alert source type (Check, Log patterns, Kubernetes events, or PromQL).
+* **Source**: The alert source type (Check, Log patterns, Kubernetes events, PromQL, or Prometheus and ClickHouse availability).
 * **Application selector**: Which applications the rule applies to (all, by category, or specific applications).
 * **Severity**: Warning or Critical.
 * **For**: How long the condition must be true before the alert fires.
@@ -86,6 +87,7 @@ Coroot comes with a set of built-in alerting rules that cover the most common fa
 | Node.js event loop blocked time | Runtime |
 | Log errors | Logs |
 | Kubernetes events | Kubernetes |
+| Data source unavailable | Coroot |
 
 Built-in rules can be disabled individually but not deleted. You can also create custom rules to supplement them.
 

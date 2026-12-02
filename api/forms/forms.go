@@ -56,6 +56,7 @@ func ReadAndValidate(r *http.Request, f Form) error {
 type ProjectForm struct {
 	Name           string   `json:"name"`
 	MemberProjects []string `json:"member_projects"`
+	AllowPartial   bool     `json:"allow_partial"`
 }
 
 func (f *ProjectForm) Valid() bool {

@@ -2,6 +2,7 @@ package watchers
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/coroot/coroot/db"
@@ -152,6 +153,9 @@ func (w *Incidents) resolveStaleIncidents(project *db.Project, world *model.Worl
 	for _, incident := range incidents {
 		app := world.GetApplication(incident.ApplicationId)
 		if app != nil && !app.AlertingDisabled() {
+			continue
+		}
+		if slices.Contains(world.UnavailableClusters, incident.ApplicationId.ClusterId) {
 			continue
 		}
 		incident.ResolvedAt = now

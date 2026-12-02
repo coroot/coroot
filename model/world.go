@@ -33,6 +33,8 @@ type World struct {
 	IntegrationStatus IntegrationStatus
 
 	ProjectNamesById map[string]string
+
+	UnavailableClusters []string
 }
 
 func NewWorld(from, to timeseries.Time, step, rawStep timeseries.Duration) *World {

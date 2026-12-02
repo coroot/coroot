@@ -10,6 +10,7 @@ import (
 	"maps"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"text/template"
@@ -409,6 +410,9 @@ func (w *Alerts) evaluateLogPatternAlerts(project *db.Project, rule *model.Alert
 			continue
 		}
 		if now.Sub(a.UpdatedAt) < rule.KeepFiringFor-window {
+			continue
+		}
+		if slices.Contains(world.UnavailableClusters, a.ApplicationId.ClusterId) {
 			continue
 		}
 		a.ResolvedAt = now
@@ -871,6 +875,9 @@ func (w *Alerts) evaluateKubernetesEventsAlerts(project *db.Project, rule *model
 		if now.Sub(a.UpdatedAt) < rule.KeepFiringFor-window {
 			continue
 		}
+		if slices.Contains(world.UnavailableClusters, a.ApplicationId.ClusterId) {
+			continue
+		}
 		a.ResolvedAt = now
 		if err := w.db.ResolveAlert(project.Id, a.Id, now); err != nil {
 			klog.Errorln("failed to resolve k8s event alert:", err)
@@ -968,6 +975,9 @@ func (w *Alerts) resolveNonMatchingAlerts(project *db.Project, rule *model.Alert
 	for _, a := range alerts {
 		app := world.GetApplication(a.ApplicationId)
 		if rule.Enabled && rule.MatchesAlert(a) && (a.ApplicationId.IsZero() || (app != nil && !app.AlertingDisabled())) {
+			continue
+		}
+		if slices.Contains(world.UnavailableClusters, a.ApplicationId.ClusterId) {
 			continue
 		}
 		a.ResolvedAt = now

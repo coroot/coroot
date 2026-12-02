@@ -66,6 +66,36 @@ spec:
 
 When the configuration is applied, Coroot automatically creates the multi-cluster view on startup.
 
+## Unavailable member projects
+
+By default, a multi-cluster project keeps its model consistent: it only shows the time range covered by all of its members.
+If the metrics of one member fall behind (for example, a remote Coroot instance is unreachable), the aggregated view falls behind as well and eventually becomes empty.
+
+To keep the aggregated view working with the remaining clusters, enable partial data for the project:
+
+- in the UI: select the **Show data from the remaining clusters when some member projects are unavailable** checkbox in `Settings → Project`;
+- in `configuration.yaml`: set `allowPartial: true`.
+
+```yaml
+projects:
+  - name: prod-global
+    memberProjects:
+      - prod-eu
+      - prod-us
+    allowPartial: true
+```
+
+When partial data is allowed, a member is excluded from the aggregated view if it has no metrics for the selected time range,
+or if Coroot fails to fetch its metrics and they are more than 5 minutes behind.
+Coroot shows a notification listing the excluded clusters and the reason for each of them, and adds the member back automatically once it catches up.
+Logs, traces, and profiles of a member whose ClickHouse is unreachable are skipped in the same way.
+
+Incidents and alerts of the multi-cluster project are evaluated on the remaining clusters as well.
+Open incidents and alerts of the applications from an excluded cluster are kept as they are until the member is back.
+
+Regardless of this setting, the built-in **Data source unavailable** [alerting rule](/alerting/alerts) fires in a multi-cluster project
+when Prometheus or ClickHouse of one of its members cannot be reached.
+
 ## Limitations
 
 - Multi-cluster projects are read-only from a data-ingestion standpoint: they cannot issue API keys or receive telemetry.

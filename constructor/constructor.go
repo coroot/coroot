@@ -79,9 +79,14 @@ func (c *Constructor) LoadWorld(ctx context.Context, from, to timeseries.Time, s
 		memberProjects = append(memberProjects, p)
 	}
 	var worlds []*model.World
+	var unavailable []*db.Project
 	for _, mp := range memberProjects {
 		cache, ok := c.cacheClients[mp.Id]
 		if !ok {
+			if c.rootProject.Settings.AllowPartial {
+				unavailable = append(unavailable, mp)
+				continue
+			}
 			return nil, fmt.Errorf("metrics cache is missing for project %s", mp.Id)
 		}
 		w, err := c.loadProjectWorld(ctx, cache, mp, from, to, step, prof, c.rootProject)
@@ -90,7 +95,14 @@ func (c *Constructor) LoadWorld(ctx context.Context, from, to timeseries.Time, s
 		}
 		worlds = append(worlds, w)
 	}
-	return mergeWorlds(worlds), nil
+	w := mergeWorlds(worlds)
+	if w != nil {
+		for _, mp := range unavailable {
+			w.UnavailableClusters = append(w.UnavailableClusters, mp.ClusterId())
+			w.ProjectNamesById[string(mp.Id)] = mp.Name
+		}
+	}
+	return w, nil
 }
 
 func (c *Constructor) loadProjectWorld(ctx context.Context, cache Cache, project *db.Project, from, to timeseries.Time, step timeseries.Duration, prof *Profile, parentProject *db.Project) (*model.World, error) {

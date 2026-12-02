@@ -31,9 +31,15 @@ func (p *PrometheusQueryState) Migrate(m *db.Migrator) error {
 }
 
 type Status struct {
-	Error  string
-	LagMax timeseries.Duration
-	LagAvg timeseries.Duration
+	Error       string
+	LagMax      timeseries.Duration
+	LagAvg      timeseries.Duration
+	Unavailable []UnavailableProject
+}
+
+type UnavailableProject struct {
+	Name   string
+	Reason string
 }
 
 func (c *Cache) saveState(state *PrometheusQueryState) error {
