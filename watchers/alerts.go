@@ -627,14 +627,15 @@ func (w *Alerts) evaluateKubernetesEventsAlerts(project *db.Project, rule *model
 		events          []*model.LogEntry
 	}
 
-	instanceByName := map[string]*model.Application{}
+	type podKey struct{ clusterId, ns, name string }
+	appByPod := map[podKey]*model.Application{}
 	appByComponentId := map[model.ApplicationId]*model.Application{}
 	for _, a := range world.Applications {
 		for _, inst := range a.Instances {
 			if inst.Pod == nil {
 				continue
 			}
-			instanceByName[inst.Name] = a
+			appByPod[podKey{a.Id.ClusterId, a.Id.Namespace, inst.Name}] = a
 			if inst.ClusterComponent != nil {
 				appByComponentId[inst.ClusterComponent.Id] = a
 			}
@@ -652,7 +653,7 @@ func (w *Alerts) evaluateKubernetesEventsAlerts(project *db.Project, rule *model
 		appId := model.NewApplicationId(event.ClusterId, ns, model.ApplicationKind(kind), name)
 		app := world.GetApplication(appId)
 		if app == nil {
-			app = instanceByName[name]
+			app = appByPod[podKey{appId.ClusterId, appId.Namespace, name}]
 		}
 		if app == nil {
 			app = appByComponentId[appId]
@@ -748,6 +749,9 @@ func (w *Alerts) evaluateKubernetesEventsAlerts(project *db.Project, rule *model
 		queryFilters = append(queryFilters, map[string]string{"name": "event.reason", "op": "=", "value": g.reason})
 
 		if g.app != nil {
+			if g.objNs != "" {
+				queryFilters = append(queryFilters, map[string]string{"name": "object.namespace", "op": "=", "value": g.objNs})
+			}
 			objNames := utils.NewStringSet()
 			for _, e := range g.events {
 				if n := e.LogAttributes["object.name"]; n != "" {
