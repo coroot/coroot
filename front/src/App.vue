@@ -104,6 +104,7 @@
                                 <v-text-field
                                     v-model="projectSearch"
                                     label="search"
+                                    clearable
                                     dense
                                     outlined
                                     hide-details
@@ -114,17 +115,20 @@
                             <div class="project-list">
                                 <v-list-item
                                     v-for="p in filteredProjects"
-                                    :key="p.name"
+                                    :key="p.id"
                                     :to="{ name: 'overview', params: { projectId: p.id } }"
                                     @click="projectMenu = false"
                                 >
                                     {{ p.name }}
                                 </v-list-item>
                             </div>
-                            <v-divider />
-                            <v-list-item v-if="!user.readonly" :to="{ name: 'project_new' }" exact @click="projectMenu = false">
-                                <v-icon small class="mr-1">mdi-plus</v-icon> new project
-                            </v-list-item>
+                            <v-list-item v-if="projects.length && !filteredProjects.length" disabled> no projects found </v-list-item>
+                            <template v-if="!user.readonly">
+                                <v-divider v-if="projects.length" />
+                                <v-list-item :to="{ name: 'project_new' }" exact @click="projectMenu = false">
+                                    <v-icon small class="mr-1">mdi-plus</v-icon> new project
+                                </v-list-item>
+                            </template>
                             <v-list-item v-else-if="!projects.length"> no projects available </v-list-item>
                         </v-list>
                     </v-menu>
@@ -329,10 +333,11 @@ export default {
             return this.user.projects || [];
         },
         filteredProjects() {
-            if (!this.projectSearch) {
+            const search = (this.projectSearch || '').trim().toLowerCase();
+            if (!search) {
                 return this.projects;
             }
-            return this.projects.filter((p) => p.name.toLowerCase().includes(this.projectSearch.toLowerCase()));
+            return this.projects.filter((p) => p.name.toLowerCase().includes(search));
         },
         project() {
             const id = this.$route.params.projectId;
@@ -425,7 +430,6 @@ export default {
             }
         },
         projectSearch() {
-            // keep the menu docked to the button when its height changes
             this.$nextTick(this.$refs.projectMenu?.updateDimensions);
         },
         '$route.params.projectId'(v) {
