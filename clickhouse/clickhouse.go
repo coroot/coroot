@@ -639,6 +639,10 @@ func GetClients(database *db.DB, project *db.Project, globalClickHouse *db.Integ
 		}
 		c, err := NewClient(cfg, p)
 		if err != nil {
+			if project.Settings.AllowPartial {
+				klog.Warningf("skipping ClickHouse of the unavailable member project %s: %s", p.Name, err)
+				continue
+			}
 			res.Close()
 			res = Clients{Error: err}
 			return

@@ -72,6 +72,7 @@ func (cfg *Config) Bootstrap(database *db.DB) error {
 		}
 		pp.Settings.Readonly = true
 		pp.Settings.MemberProjects = p.MemberProjects
+		pp.Settings.AllowPartial = p.AllowPartial
 		pp.Settings.ApiKeys = p.ApiKeys
 		if p.NotificationIntegrations != nil {
 			pp.Settings.Integrations.NotificationIntegrations = *p.NotificationIntegrations

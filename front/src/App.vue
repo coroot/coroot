@@ -201,6 +201,15 @@
                         <template v-if="status.error">
                             {{ status.error }}
                         </template>
+                        <template v-else-if="status.unavailable_clusters && status.unavailable_clusters.length">
+                            <div class="flex-grow-1">
+                                Some clusters are unavailable, showing data from the remaining clusters only.
+                                <div v-for="c in status.unavailable_clusters" :key="c.name" class="mt-1" style="font-size: 14px">
+                                    <b>{{ c.name }}</b
+                                    >: {{ c.reason }}
+                                </div>
+                            </div>
+                        </template>
                         <template v-else-if="status.prometheus.status !== 'ok'">
                             <div class="flex-grow-1 mb-3 mb-sm-0">
                                 {{ status.prometheus.message }}

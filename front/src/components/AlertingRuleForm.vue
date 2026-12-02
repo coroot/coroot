@@ -191,7 +191,7 @@
                         />
                     </template>
 
-                    <template v-if="sourceType !== 'promql'">
+                    <template v-if="!noApplication">
                         <div class="subtitle-1">Application selector</div>
                         <div class="caption grey--text">Which applications this rule applies to.</div>
                         <v-select v-model="selectorType" :items="selectorTypes" outlined dense hide-details="auto" class="mb-4" />
@@ -233,7 +233,7 @@
                         </v-chip>
                     </div>
 
-                    <template v-if="sourceType === 'promql'">
+                    <template v-if="noApplication">
                         <div class="subtitle-1">Notification category</div>
                         <div class="caption grey--text">Which category's notification settings to use for this rule.</div>
                         <v-select v-model="notificationCategory" :items="categoryOptions" outlined dense hide-details="auto" class="mb-4" />
@@ -355,6 +355,7 @@ export default {
                 { value: 'log_patterns', text: 'Log patterns' },
                 { value: 'promql', text: 'PromQL expression' },
                 { value: 'kubernetes_events', text: 'Kubernetes events' },
+                { value: 'data_sources', text: 'Prometheus and ClickHouse availability' },
             ],
             selectorTypes: [
                 { value: 'all', text: 'All applications' },
@@ -374,6 +375,9 @@ export default {
     },
 
     computed: {
+        noApplication() {
+            return this.sourceType === 'promql' || this.sourceType === 'data_sources';
+        },
         checkOptions() {
             return this.checks.map((c) => ({ value: c.id, text: c.title })).sort((a, b) => a.text.localeCompare(b.text));
         },
@@ -534,10 +538,10 @@ export default {
                     promql: isPromQL ? { expression: this.promqlExpression, scope: this.promqlScope } : null,
                 },
                 selector: {
-                    type: isPromQL ? 'all' : this.selectorType,
-                    categories: this.selectorType === 'category' && !isPromQL ? this.selectorCategories : [],
+                    type: this.noApplication ? 'all' : this.selectorType,
+                    categories: this.selectorType === 'category' && !this.noApplication ? this.selectorCategories : [],
                     application_id_patterns:
-                        this.selectorType === 'applications' && !isPromQL
+                        this.selectorType === 'applications' && !this.noApplication
                             ? this.selectorPatternsText
                                   .split(',')
                                   .map((p) => p.trim())
@@ -545,7 +549,7 @@ export default {
                             : [],
                 },
                 severity: this.severity,
-                notification_category: isPromQL ? this.notificationCategory : '',
+                notification_category: this.noApplication ? this.notificationCategory : '',
                 for: this.parseDuration(this.forDuration) || 0,
                 keep_firing_for: this.parseDuration(this.keepFiringForDuration) || 0,
                 templates: {

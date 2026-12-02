@@ -35,12 +35,18 @@ type GitOpsStatus struct {
 }
 
 type Status struct {
-	Status           model.Status      `json:"status"`
-	Error            string            `json:"error"`
-	Prometheus       Prometheus        `json:"prometheus"`
-	NodeAgent        NodeAgent         `json:"node_agent"`
-	KubeStateMetrics *KubeStateMetrics `json:"kube_state_metrics"`
-	Clouds           []CloudStatus     `json:"clouds"`
+	Status              model.Status         `json:"status"`
+	Error               string               `json:"error"`
+	UnavailableClusters []UnavailableCluster `json:"unavailable_clusters,omitempty"`
+	Prometheus          Prometheus           `json:"prometheus"`
+	NodeAgent           NodeAgent            `json:"node_agent"`
+	KubeStateMetrics    *KubeStateMetrics    `json:"kube_state_metrics"`
+	Clouds              []CloudStatus        `json:"clouds"`
+}
+
+type UnavailableCluster struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
 }
 
 type CloudStatus struct {
@@ -179,6 +185,13 @@ func renderStatus(p *db.Project, cacheStatus *cache.Status, w *model.World, glob
 
 	if res.Prometheus.Status >= model.WARNING {
 		res.Status = model.WARNING
+	}
+
+	if cacheStatus != nil {
+		for _, u := range cacheStatus.Unavailable {
+			res.UnavailableClusters = append(res.UnavailableClusters, UnavailableCluster{Name: u.Name, Reason: u.Reason})
+			res.Status = model.WARNING
+		}
 	}
 
 	if w == nil {

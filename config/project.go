@@ -106,6 +106,7 @@ func (ar *AlertingRule) Validate() error {
 			if ar.Source.KubernetesEvents == nil {
 				return errors.New("source.kubernetesEvents is required for kubernetes_events source")
 			}
+		case model.AlertSourceTypeDataSources:
 		default:
 			return fmt.Errorf("invalid source type: %s", ar.Source.Type)
 		}
@@ -166,6 +167,7 @@ type Project struct {
 	Name string `yaml:"name"`
 
 	MemberProjects []string `yaml:"memberProjects"`
+	AllowPartial   bool     `yaml:"allowPartial"`
 
 	RemoteCoroot *RemoteCoroot `yaml:"remoteCoroot"`
 
@@ -224,6 +226,9 @@ func (p *Project) Validate() error {
 		if err := p.InspectionOverrides.Validate(); err != nil {
 			return err
 		}
+	}
+	if p.AllowPartial && len(p.MemberProjects) == 0 {
+		return errors.New("allowPartial requires memberProjects")
 	}
 	if p.RemoteCoroot != nil {
 		if err := p.RemoteCoroot.Validate(); err != nil {

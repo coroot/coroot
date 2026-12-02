@@ -38,6 +38,7 @@ type ProjectSettings struct {
 	ApiKeys                     []ApiKey                                                   `json:"api_keys"`
 	CustomCloudPricing          *CustomCloudPricing                                        `json:"custom_cloud_pricing"`
 	MemberProjects              []string                                                   `json:"member_projects"`
+	AllowPartial                bool                                                       `json:"allow_partial,omitempty"`
 }
 
 type ApiKey struct {

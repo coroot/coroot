@@ -16,6 +16,7 @@ const (
 	AlertSourceTypeLogPatterns      AlertSourceType = "log_patterns"
 	AlertSourceTypePromQL           AlertSourceType = "promql"
 	AlertSourceTypeKubernetesEvents AlertSourceType = "kubernetes_events"
+	AlertSourceTypeDataSources      AlertSourceType = "data_sources"
 )
 
 type LogPatternSource struct {
@@ -1041,6 +1042,20 @@ func BuiltinAlertingRules() []AlertingRule {
 			Severity:      WARNING,
 			Templates: AlertTemplates{
 				Description: "A Kubernetes event has been detected. Review the event to determine whether it indicates a problem requiring attention.",
+			},
+			Enabled: true,
+			Builtin: true,
+		},
+		{
+			Id:            "data-source-unavailable",
+			Name:          "Data source unavailable",
+			Source:        AlertSource{Type: AlertSourceTypeDataSources},
+			Selector:      AppSelector{Type: AppSelectorTypeAll},
+			Severity:      CRITICAL,
+			For:           5 * timeseries.Minute,
+			KeepFiringFor: 5 * timeseries.Minute,
+			Templates: AlertTemplates{
+				Description: "Coroot cannot reach Prometheus or ClickHouse of the project. Its telemetry is unavailable, and its alerts and incidents are not evaluated until the connection is restored.",
 			},
 			Enabled: true,
 			Builtin: true,

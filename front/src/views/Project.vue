@@ -62,6 +62,16 @@
                         </template>
                     </v-autocomplete>
 
+                    <v-checkbox
+                        v-if="multicluster"
+                        v-model="form.allow_partial"
+                        label="Show data from the remaining clusters when some member projects are unavailable"
+                        color="primary"
+                        hide-details
+                        class="mt-0 mb-6"
+                        :disabled="readonly"
+                    />
+
                     <v-alert v-if="error" color="red" icon="mdi-alert-octagon-outline" outlined text>
                         {{ error }}
                     </v-alert>
@@ -268,6 +278,7 @@ export default {
             form: {
                 name: '',
                 member_projects: [],
+                allow_partial: false,
             },
             readonly: false,
             valid: false,
@@ -329,6 +340,7 @@ export default {
                 this.form.name = data.name;
                 this.availableProjects = data.available_projects || [];
                 this.form.member_projects = data.member_projects;
+                this.form.allow_partial = !!data.allow_partial;
                 if (!this.projectId && this.$refs.form) {
                     this.$refs.form.resetValidation();
                 }

@@ -175,6 +175,7 @@ projects: # Create or update projects (configuration file only).
     memberProjects: # Optional list of existing project names to aggregate (multi-cluster mode).
       - prod-eu
       - prod-us
+    allowPartial: false # Show data from the remaining member projects when some of them are unavailable (multi-cluster mode).
     # Project API keys, used by agents to send telemetry data (required unless remoteCoroot is set).
     apiKeys:
       - key:         # Random string or UUID (must be unique; required).
@@ -300,7 +301,7 @@ projects: # Create or update projects (configuration file only).
       - id: custom-postgres-latency
         name: "Postgres latency (production)"
         source:
-          type: check              # One of: check, log_patterns, kubernetes_events, promql.
+          type: check              # One of: check, log_patterns, kubernetes_events, promql, data_sources.
           check:
             checkId: postgres_latency
         selector:

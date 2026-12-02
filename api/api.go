@@ -313,6 +313,7 @@ func (api *Api) Project(w http.ResponseWriter, r *http.Request, u *db.User) {
 			ApiKeys           any                 `json:"api_keys"`
 			RefreshInterval   timeseries.Duration `json:"refresh_interval"`
 			MemberProjects    []string            `json:"member_projects,omitempty"`
+			AllowPartial      bool                `json:"allow_partial"`
 			AvailableProjects []string            `json:"available_projects,omitempty"`
 		}
 		projects, err := api.db.GetProjects()
@@ -343,6 +344,7 @@ func (api *Api) Project(w http.ResponseWriter, r *http.Request, u *db.User) {
 			res.Name = project.Name
 			res.RefreshInterval = prometheusCfg.RefreshInterval
 			res.MemberProjects = project.Settings.MemberProjects
+			res.AllowPartial = project.Settings.AllowPartial
 			if isAllowed {
 				res.ApiKeys = project.Settings.ApiKeys
 			} else {
@@ -391,6 +393,7 @@ func (api *Api) Project(w http.ResponseWriter, r *http.Request, u *db.User) {
 			project.Settings.MemberProjects = form.MemberProjects
 		}
 
+		project.Settings.AllowPartial = form.AllowPartial && project.Multicluster()
 		if project.Multicluster() {
 			project.Settings.ApiKeys = nil
 		}
@@ -499,10 +502,13 @@ func (api *Api) Overview(w http.ResponseWriter, r *http.Request, u *db.User) {
 		return
 	}
 
-	chs := api.GetClickhouseClients(project)
-	defer chs.Close()
-	if chs.Error != nil {
-		klog.Warningln(chs.Error)
+	var chs clickhouse.Clients
+	if view == "traces" || view == "logs" {
+		chs = api.GetClickhouseClients(project)
+		defer chs.Close()
+		if chs.Error != nil {
+			klog.Warningln(chs.Error)
+		}
 	}
 
 	auditor.Audit(world, project, nil, nil)
@@ -2453,6 +2459,12 @@ func (api *Api) LoadWorld(ctx context.Context, project *db.Project, from, to tim
 			if err != nil {
 				return nil, cacheStatus, err
 			}
+			if project.Settings.AllowPartial {
+				if reason := cs.UnavailableReason(cacheTo, from, to); reason != "" {
+					cacheStatus.Unavailable = append(cacheStatus.Unavailable, cache.UnavailableProject{Name: p.Name, Reason: reason})
+					continue
+				}
+			}
 			if cacheTo.IsZero() || cacheTo.Before(from) {
 				return nil, cacheStatus, nil
 			}
@@ -2494,6 +2506,11 @@ func (api *Api) LoadWorldByRequest(r *http.Request) (*model.World, *db.Project, 
 	if world == nil {
 		step := increaseStepForBigDurations(from, to, 15*timeseries.Second)
 		world = model.NewWorld(from, to.Add(-step), step, step)
+		if names, err := api.db.GetProjectNames(); err == nil {
+			for id, name := range names {
+				world.ProjectNamesById[string(id)] = name
+			}
+		}
 	}
 	world.Ctx.Truncated = truncated
 	return world, project, cacheStatus, err

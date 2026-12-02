@@ -24,6 +24,7 @@ func Start(database *db.DB, mcache *cache.Cache, pricing *pricing.Manager, incid
 	}
 
 	alerts := NewAlerts(database, globalPrometheus, globalClickHouse, logPatternEvaluator, kubernetesEventEvaluator)
+	dataSources := NewDataSources(globalPrometheus, globalClickHouse)
 
 	if incidents == nil && deployments == nil && alerts == nil {
 		return
@@ -67,7 +68,11 @@ func Start(database *db.DB, mcache *cache.Cache, pricing *pricing.Manager, incid
 				if err != nil {
 					klog.Errorln(err)
 				} else {
+					dataSources.Probe(projects)
 					for _, project := range projects {
+						if failures, ok := dataSources.projectFailures(project, projects); ok {
+							alerts.CheckDataSources(project, failures)
+						}
 						if project.Multicluster() {
 							handleProjectUpdate(database, mcache, pricing, incidents, deployments, alerts, project.Id)
 						}
@@ -149,6 +154,17 @@ func handleProjectUpdate(database *db.DB, cache *cache.Cache, pricing *pricing.M
 				klog.Errorln(err)
 				return
 			}
+			if project.Settings.AllowPartial {
+				cs, err := cacheClient.GetStatus()
+				if err != nil {
+					klog.Errorln(err)
+					return
+				}
+				now := timeseries.Now()
+				if cs.UnavailableReason(cacheTo, now.Add(-timeseries.Hour), now) != "" {
+					continue
+				}
+			}
 			if cacheTo.IsZero() || cacheTo.Before(from) {
 				return
 			}
@@ -165,6 +181,9 @@ func handleProjectUpdate(database *db.DB, cache *cache.Cache, pricing *pricing.M
 				from = to.Add(-timeseries.Hour)
 			}
 			cacheClients[p.Id] = cacheClient
+		}
+		if len(cacheClients) == 0 {
+			return
 		}
 	}
 
