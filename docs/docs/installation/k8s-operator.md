@@ -391,6 +391,8 @@ spec:
 #      memberProjects:
 #        - prod-eu
 #        - prod-us
+#      # Show data from the remaining member projects when some of them are unavailable (multi-cluster mode).
+#      allowPartial: false
 #      # Use another Coroot instance as the data source for this project (optional).
 #      remoteCoroot:
 #        url: # Base URL of the remote Coroot instance (e.g., https://coroot.example.com).
