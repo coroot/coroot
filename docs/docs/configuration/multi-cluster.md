@@ -74,7 +74,7 @@ If the metrics of one member fall behind (for example, a remote Coroot instance 
 To keep the aggregated view working with the remaining clusters, enable partial data for the project:
 
 - in the UI: select the **Show data from the remaining clusters when some member projects are unavailable** checkbox in `Settings → Project`;
-- in `configuration.yaml`: set `allowPartial: true`.
+- in `configuration.yaml` or in `spec.projects` of the `Coroot` custom resource: set `allowPartial: true`.
 
 ```yaml
 projects:
