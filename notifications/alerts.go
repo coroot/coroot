@@ -56,6 +56,9 @@ func (n *AlertNotifier) Enqueue(project *db.Project, app *model.Application, ale
 	if webhook := notificationSettings.Webhook; webhook != nil && webhook.Enabled {
 		n.enqueue(now, project, alert, rule, db.IncidentNotificationDestination{IntegrationType: db.IntegrationTypeWebhook})
 	}
+	if awsOpsAgent := notificationSettings.AWSOpsAgent; awsOpsAgent != nil && awsOpsAgent.Enabled {
+		n.enqueue(now, project, alert, rule, db.IncidentNotificationDestination{IntegrationType: db.IntegrationTypeAWSOpsAgent, AWSOpsAgent: awsOpsAgent.Agent})
+	}
 	n.sendAlerts()
 }
 
@@ -163,6 +166,20 @@ func (n *AlertNotifier) enqueue(now timeseries.Time, project *db.Project, alert 
 			}
 		} else {
 			n.onOpen(externalKey, notification, details)
+		}
+	case db.IntegrationTypeAWSOpsAgent:
+		openKey, err := n.getOpenAlert(notification)
+		if err != nil {
+			klog.Errorln(err)
+			return
+		}
+		switch {
+		case alert.ResolvedAt > 0:
+			if openKey != "" {
+				n.onResolve(openKey, notification, details)
+			}
+		case openKey == "":
+			n.onOpen(awsOpsAgentAlertKey(project.Id, alert.Id), notification, details)
 		}
 	default:
 		klog.Errorln("unknown destination:", destination)
@@ -319,4 +336,22 @@ func enqueueResolvedAlert(database *db.DB, now timeseries.Time, project *db.Proj
 		}
 		database.PutAlertNotification(notification)
 	}
+	if awsOpsAgent := settings.AWSOpsAgent; awsOpsAgent != nil && awsOpsAgent.Enabled {
+		notification := db.AlertNotification{
+			ProjectId:     project.Id,
+			AlertId:       alert.Id,
+			RuleId:        alert.RuleId,
+			ApplicationId: alert.ApplicationId,
+			Destination:   db.IncidentNotificationDestination{IntegrationType: db.IntegrationTypeAWSOpsAgent, AWSOpsAgent: awsOpsAgent.Agent},
+			Timestamp:     now,
+			Status:        model.OK,
+			ExternalKey:   awsOpsAgentAlertKey(project.Id, alert.Id),
+			Details:       details,
+		}
+		database.PutAlertNotification(notification)
+	}
+}
+
+func awsOpsAgentAlertKey(projectId db.ProjectId, alertId string) string {
+	return fmt.Sprintf("coroot:%s:alert:%s", projectId, alertId)
 }

@@ -17,16 +17,17 @@ func boolValue(b *bool) bool {
 type IntegrationType string
 
 const (
-	IntegrationTypePrometheus IntegrationType = "prometheus"
-	IntegrationTypeClickhouse IntegrationType = "clickhouse"
-	IntegrationTypeAWS        IntegrationType = "aws"
-	IntegrationTypeGCP        IntegrationType = "gcp"
-	IntegrationTypeOCI        IntegrationType = "oci"
-	IntegrationTypeSlack      IntegrationType = "slack"
-	IntegrationTypePagerduty  IntegrationType = "pagerduty"
-	IntegrationTypeTeams      IntegrationType = "teams"
-	IntegrationTypeOpsgenie   IntegrationType = "opsgenie"
-	IntegrationTypeWebhook    IntegrationType = "webhook"
+	IntegrationTypePrometheus  IntegrationType = "prometheus"
+	IntegrationTypeClickhouse  IntegrationType = "clickhouse"
+	IntegrationTypeAWS         IntegrationType = "aws"
+	IntegrationTypeGCP         IntegrationType = "gcp"
+	IntegrationTypeOCI         IntegrationType = "oci"
+	IntegrationTypeSlack       IntegrationType = "slack"
+	IntegrationTypePagerduty   IntegrationType = "pagerduty"
+	IntegrationTypeTeams       IntegrationType = "teams"
+	IntegrationTypeOpsgenie    IntegrationType = "opsgenie"
+	IntegrationTypeWebhook     IntegrationType = "webhook"
+	IntegrationTypeAWSOpsAgent IntegrationType = "aws-ops-agent"
 )
 
 type Integrations struct {
@@ -41,11 +42,12 @@ type NotificationIntegrations struct {
 	Readonly bool   `json:"readonly" yaml:"-"`
 	BaseUrl  string `json:"base_url" yaml:"baseURL"`
 
-	Slack     *IntegrationSlack     `json:"slack,omitempty" yaml:"slack,omitempty"`
-	Teams     *IntegrationTeams     `json:"teams,omitempty" yaml:"teams,omitempty"`
-	Pagerduty *IntegrationPagerduty `json:"pagerduty,omitempty" yaml:"pagerduty,omitempty"`
-	Opsgenie  *IntegrationOpsgenie  `json:"opsgenie,omitempty" yaml:"opsgenie,omitempty"`
-	Webhook   *IntegrationWebhook   `json:"webhook,omitempty" yaml:"webhook,omitempty"`
+	Slack       *IntegrationSlack       `json:"slack,omitempty" yaml:"slack,omitempty"`
+	Teams       *IntegrationTeams       `json:"teams,omitempty" yaml:"teams,omitempty"`
+	Pagerduty   *IntegrationPagerduty   `json:"pagerduty,omitempty" yaml:"pagerduty,omitempty"`
+	Opsgenie    *IntegrationOpsgenie    `json:"opsgenie,omitempty" yaml:"opsgenie,omitempty"`
+	Webhook     *IntegrationWebhook     `json:"webhook,omitempty" yaml:"webhook,omitempty"`
+	AWSOpsAgent *IntegrationAWSOpsAgent `json:"aws_ops_agent,omitempty" yaml:"awsOpsAgent,omitempty"`
 }
 
 func (i *NotificationIntegrations) Validate() error {
@@ -80,6 +82,11 @@ func (i *NotificationIntegrations) Validate() error {
 	if i.Webhook != nil {
 		if err := i.Webhook.Validate(); err != nil {
 			return fmt.Errorf("invalid webhook configuration: %w", err)
+		}
+	}
+	if i.AWSOpsAgent != nil {
+		if err := i.AWSOpsAgent.Validate(); err != nil {
+			return fmt.Errorf("invalid aws ops agent configuration: %w", err)
 		}
 	}
 
@@ -147,6 +154,15 @@ func (integrations Integrations) GetInfo() []IntegrationInfo {
 		i.Incidents = cfg.Incidents
 		i.Deployments = cfg.Deployments
 		i.Alerts = boolValue(cfg.Alerts)
+	}
+	res = append(res, i)
+
+	i = IntegrationInfo{Type: IntegrationTypeAWSOpsAgent, Title: "AWS Ops Agent"}
+	if cfg := integrations.AWSOpsAgent; cfg != nil {
+		i.Configured = true
+		i.Incidents = cfg.Incidents
+		i.Alerts = boolValue(cfg.Alerts)
+		i.Details = "default agent: " + cfg.GetDefaultAgent()
 	}
 	res = append(res, i)
 
@@ -328,6 +344,88 @@ func (i *IntegrationWebhook) Validate() error {
 	}
 	if i.Alerts != nil && *i.Alerts && i.AlertTemplate == "" {
 		return errors.New("alert template is required")
+	}
+	return nil
+}
+
+type AWSOpsAgentAuthType string
+
+const (
+	AWSOpsAgentAuthTypeHMAC   AWSOpsAgentAuthType = "hmac"
+	AWSOpsAgentAuthTypeApiKey AWSOpsAgentAuthType = "apiKey"
+)
+
+const AWSOpsAgentDefaultAgentName = "default"
+
+type IntegrationAWSOpsAgent struct {
+	Agents       []IntegrationAWSOpsAgentAgent `json:"agents" yaml:"agents"`
+	DefaultAgent string                        `json:"default_agent,omitempty" yaml:"defaultAgent,omitempty"`
+	Incidents    bool                          `json:"incidents" yaml:"incidents"`
+	Alerts       *bool                         `json:"alerts,omitempty" yaml:"alerts,omitempty"`
+}
+
+type IntegrationAWSOpsAgentAgent struct {
+	Name       string              `json:"name" yaml:"name"`
+	WebhookUrl string              `json:"webhook_url" yaml:"webhookURL"`
+	AuthType   AWSOpsAgentAuthType `json:"auth_type" yaml:"authType"`
+	Secret     string              `json:"secret" yaml:"secret"`
+}
+
+func (i *IntegrationAWSOpsAgent) Validate() error {
+	if len(i.Agents) == 0 {
+		return errors.New("at least one agent is required")
+	}
+	names := map[string]bool{}
+	for idx := range i.Agents {
+		a := &i.Agents[idx]
+		if a.Name == "" {
+			return errors.New("agent name is required")
+		}
+		if strings.Contains(a.Name, ":") {
+			return errors.New("agent name must not contain ':'")
+		}
+		if names[a.Name] {
+			return fmt.Errorf("duplicate agent name: %s", a.Name)
+		}
+		names[a.Name] = true
+		if a.WebhookUrl == "" {
+			return fmt.Errorf("webhook url is required for agent %s", a.Name)
+		}
+		if u, err := url.Parse(a.WebhookUrl); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("invalid webhook url for agent %s", a.Name)
+		}
+		switch a.AuthType {
+		case "":
+			a.AuthType = AWSOpsAgentAuthTypeHMAC
+		case AWSOpsAgentAuthTypeHMAC, AWSOpsAgentAuthTypeApiKey:
+		default:
+			return fmt.Errorf("auth type must be hmac or apiKey for agent %s", a.Name)
+		}
+		if a.Secret == "" {
+			return fmt.Errorf("secret is required for agent %s", a.Name)
+		}
+	}
+	if !names[i.GetDefaultAgent()] {
+		return errors.New("default agent must be one of the configured agents")
+	}
+	return nil
+}
+
+func (i *IntegrationAWSOpsAgent) GetDefaultAgent() string {
+	if i.DefaultAgent != "" {
+		return i.DefaultAgent
+	}
+	return AWSOpsAgentDefaultAgentName
+}
+
+func (i *IntegrationAWSOpsAgent) GetAgent(name string) *IntegrationAWSOpsAgentAgent {
+	if name == "" {
+		name = i.GetDefaultAgent()
+	}
+	for idx := range i.Agents {
+		if i.Agents[idx].Name == name {
+			return &i.Agents[idx]
+		}
 	}
 	return nil
 }

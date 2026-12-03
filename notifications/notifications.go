@@ -53,6 +53,12 @@ func getClient(destination db.IncidentNotificationDestination, integrations db.I
 		if cfg := integrations.Webhook; cfg != nil && isEnabled(cfg.Incidents, cfg.Alerts, notificationType) {
 			return NewWebhook(cfg)
 		}
+	case db.IntegrationTypeAWSOpsAgent:
+		if cfg := integrations.AWSOpsAgent; cfg != nil && isEnabled(cfg.Incidents, cfg.Alerts, notificationType) {
+			if agent := cfg.GetAgent(destination.AWSOpsAgent); agent != nil {
+				return NewAWSOpsAgent(agent)
+			}
+		}
 	}
 	return nil
 }

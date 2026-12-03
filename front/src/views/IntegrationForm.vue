@@ -18,6 +18,7 @@
                 <IntegrationFormPagerduty v-if="type === 'pagerduty'" :form="form" />
                 <IntegrationFormOpsgenie v-if="type === 'opsgenie'" :form="form" />
                 <IntegrationFormWebhook v-if="type === 'webhook'" :form="form" />
+                <IntegrationFormAWSOpsAgent v-if="type === 'aws-ops-agent'" :form="form" />
 
                 <v-alert v-if="error" color="error" icon="mdi-alert-octagon-outline" outlined text class="my-4">
                     {{ error }}
@@ -47,6 +48,7 @@ import IntegrationFormTeams from '../components/IntegrationFormTeams.vue';
 import IntegrationFormPagerduty from '../components/IntegrationFormPagerduty.vue';
 import IntegrationFormOpsgenie from '../components/IntegrationFormOpsgenie.vue';
 import IntegrationFormWebhook from '../components/IntegrationFormWebhook.vue';
+import IntegrationFormAWSOpsAgent from '../components/IntegrationFormAWSOpsAgent.vue';
 
 export default {
     props: {
@@ -55,7 +57,14 @@ export default {
         title: String,
     },
 
-    components: { IntegrationFormSlack, IntegrationFormTeams, IntegrationFormPagerduty, IntegrationFormOpsgenie, IntegrationFormWebhook },
+    components: {
+        IntegrationFormSlack,
+        IntegrationFormTeams,
+        IntegrationFormPagerduty,
+        IntegrationFormOpsgenie,
+        IntegrationFormWebhook,
+        IntegrationFormAWSOpsAgent,
+    },
 
     data() {
         return {

@@ -90,6 +90,26 @@
                             <div>Webhook</div>
                             <v-btn small color="secondary" class="ml-2" @click="test({ incident: { webhook: {} } })">Test</v-btn>
                         </div>
+                        <div v-if="form.notification_settings.incidents.aws_ops_agent" class="d-flex align-center mt-2">
+                            <v-checkbox v-model="form.notification_settings.incidents.aws_ops_agent.enabled" dense hide-details class="mt-0 pt-0" />
+                            <div class="mr-2">AWS Ops Agent</div>
+                            <v-text-field
+                                v-model="form.notification_settings.incidents.aws_ops_agent.agent"
+                                hide-details
+                                outlined
+                                dense
+                                prefix="agent:"
+                                class="x-dense"
+                            />
+                            <v-btn
+                                small
+                                color="secondary"
+                                class="ml-2"
+                                @click="test({ incident: { aws_ops_agent: { agent: form.notification_settings.incidents.aws_ops_agent.agent } } })"
+                            >
+                                Test
+                            </v-btn>
+                        </div>
                         <div v-if="!hasConfiguredIntegration(form.notification_settings.incidents)" class="ml-5 grey--text">
                             No notification integrations configured.
                         </div>
@@ -214,6 +234,26 @@
                             <div>Webhook</div>
                             <v-btn small color="secondary" class="ml-2" @click="test({ alert: { webhook: {} } })">Test</v-btn>
                         </div>
+                        <div v-if="form.notification_settings.alerts.aws_ops_agent" class="d-flex align-center mt-2">
+                            <v-checkbox v-model="form.notification_settings.alerts.aws_ops_agent.enabled" dense hide-details class="mt-0 pt-0" />
+                            <div class="mr-2">AWS Ops Agent</div>
+                            <v-text-field
+                                v-model="form.notification_settings.alerts.aws_ops_agent.agent"
+                                hide-details
+                                outlined
+                                dense
+                                prefix="agent:"
+                                class="x-dense"
+                            />
+                            <v-btn
+                                small
+                                color="secondary"
+                                class="ml-2"
+                                @click="test({ alert: { aws_ops_agent: { agent: form.notification_settings.alerts.aws_ops_agent.agent } } })"
+                            >
+                                Test
+                            </v-btn>
+                        </div>
                         <div v-if="!hasConfiguredIntegration(form.notification_settings.alerts)" class="ml-5 grey--text">
                             No notification integrations configured.
                         </div>
@@ -333,7 +373,7 @@ export default {
             });
         },
         hasConfiguredIntegration(s) {
-            return s.slack || s.teams || s.pagerduty || s.opsgenie || s.webhook;
+            return s.slack || s.teams || s.pagerduty || s.opsgenie || s.webhook || s.aws_ops_agent;
         },
     },
 };

@@ -36,5 +36,6 @@ When an application significantly violates its SLOs, Coroot triggers an incident
 * [Microsoft Teams](/alerting/teams)
 * [Pagerduty](/alerting/pagerduty)
 * [OpsGenie](/alerting/opsgenie)
+* [AWS Ops Agent](/alerting/aws-ops-agent)
 * [Webhook](/alerting/webhook)
 

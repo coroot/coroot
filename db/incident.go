@@ -86,6 +86,7 @@ type IncidentNotificationDestination struct {
 	IntegrationType IntegrationType
 	SlackChannel    string
 	TeamsChannel    string
+	AWSOpsAgent     string
 }
 
 func (d IncidentNotificationDestination) Value() (driver.Value, error) {
@@ -95,6 +96,10 @@ func (d IncidentNotificationDestination) Value() (driver.Value, error) {
 	case IntegrationTypeTeams:
 		if d.TeamsChannel != "" {
 			return fmt.Sprintf("%s:%s", d.IntegrationType, d.TeamsChannel), nil
+		}
+	case IntegrationTypeAWSOpsAgent:
+		if d.AWSOpsAgent != "" {
+			return fmt.Sprintf("%s:%s", d.IntegrationType, d.AWSOpsAgent), nil
 		}
 	}
 	return fmt.Sprintf("%s", d.IntegrationType), nil
@@ -113,6 +118,8 @@ func (d *IncidentNotificationDestination) Scan(src any) error {
 			d.SlackChannel = parts[1]
 		case IntegrationTypeTeams:
 			d.TeamsChannel = parts[1]
+		case IntegrationTypeAWSOpsAgent:
+			d.AWSOpsAgent = parts[1]
 		}
 	}
 	return nil
@@ -122,6 +129,8 @@ type IncidentNotificationDetails struct {
 	Reports         []IncidentNotificationDetailsReport `json:"reports"`
 	RCASummary      string                              `json:"rca_summary,omitempty"`
 	RCARemediations string                              `json:"rca_remediations,omitempty"`
+	RCARootCause    string                              `json:"-"`
+	RCADetails      string                              `json:"-"`
 }
 
 type IncidentNotificationDetailsReport struct {
