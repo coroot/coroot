@@ -13,6 +13,7 @@ import (
 
 func (c *Constructor) initNodesList(w *model.World, metrics map[string][]*model.MetricValues, nodes nodeCache, project *db.Project) {
 	nodesBySystemUUID := map[string]*model.Node{}
+	nodesByMachineID := map[string]*model.Node{}
 	for _, m := range metrics["node_info"] {
 		name := m.Labels["hostname"]
 		id := model.NewNodeIdFromLabels(m)
@@ -27,6 +28,9 @@ func (c *Constructor) initNodesList(w *model.World, metrics map[string][]*model.
 			w.Nodes = append(w.Nodes, node)
 			nodes[node.Id] = node
 			nodesBySystemUUID[node.Id.SystemUUID] = node
+			if node.Id.MachineID != "" {
+				nodesByMachineID[node.Id.MachineID] = node
+			}
 		}
 		node.Name.Update(m.Values, name)
 		node.KernelVersion.Update(m.Values, m.Labels["kernel_version"])
@@ -38,12 +42,23 @@ func (c *Constructor) initNodesList(w *model.World, metrics map[string][]*model.
 			klog.Infoln("invalid `kube_node_info` metric: missing `system_uuid` label")
 			continue
 		}
-		node := nodesBySystemUUID[id.SystemUUID]
+		// Prefer machine_id for correlation since system_uuid may not be unique
+		// on bare-metal nodes with identical BIOS settings (e.g. cloned machines).
+		var node *model.Node
+		if id.MachineID != "" {
+			node = nodesByMachineID[id.MachineID]
+		}
+		if node == nil {
+			node = nodesBySystemUUID[id.SystemUUID]
+		}
 		if node == nil {
 			node = model.NewNode(string(project.Id), id)
 			w.Nodes = append(w.Nodes, node)
 			nodes[node.Id] = node
 			nodesBySystemUUID[node.Id.SystemUUID] = node
+			if node.Id.MachineID != "" {
+				nodesByMachineID[node.Id.MachineID] = node
+			}
 		}
 		node.K8sName.Update(m.Values, name)
 		if node.KernelVersion.Value() == "" {
