@@ -1892,6 +1892,9 @@ func (api *Api) Inspection(w http.ResponseWriter, r *http.Request, u *db.User) {
 					if webhook := notificationSettings.Webhook; webhook != nil && webhook.Enabled {
 						res.Integrations = append(res.Integrations, Integration{Name: "Webhook"})
 					}
+					if awsOpsAgent := notificationSettings.AWSOpsAgent; awsOpsAgent != nil && awsOpsAgent.Enabled {
+						res.Integrations = append(res.Integrations, Integration{Name: "AWS Ops Agent"})
+					}
 				}
 			}
 		}

@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -48,6 +49,9 @@ func (n *IncidentNotifier) Enqueue(project *db.Project, app *model.Application, 
 	}
 	if webhook := notificationSettings.Webhook; webhook != nil && webhook.Enabled {
 		n.enqueue(now, project, app, incident, db.IncidentNotificationDestination{IntegrationType: db.IntegrationTypeWebhook})
+	}
+	if awsOpsAgent := notificationSettings.AWSOpsAgent; awsOpsAgent != nil && awsOpsAgent.Enabled {
+		n.enqueue(now, project, app, incident, db.IncidentNotificationDestination{IntegrationType: db.IntegrationTypeAWSOpsAgent, AWSOpsAgent: awsOpsAgent.Agent})
 	}
 	n.sendIncidents()
 }
@@ -98,6 +102,14 @@ func (n *IncidentNotifier) sendIncidents() {
 							notification.ExternalKey = pn.ExternalKey
 						}
 					}
+				}
+			}
+			if notification.Destination.IntegrationType == db.IntegrationTypeAWSOpsAgent && notification.Details != nil {
+				if incident, err := n.db.GetIncidentByKey(notification.ProjectId, notification.IncidentKey); err != nil {
+					klog.Errorln(err)
+				} else if rca := incident.RCA; rca != nil && rca.Status == "OK" {
+					notification.Details.RCARootCause = rca.RootCause
+					notification.Details.RCADetails = rca.DetailedRootCause
 				}
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
@@ -154,6 +166,21 @@ func (n *IncidentNotifier) enqueue(now timeseries.Time, project *db.Project, app
 			n.onOpen(externalKey, notification, incidentDetails(app, incident))
 		case incident.Severity == model.CRITICAL:
 			n.onOpen(externalKey, notification, incidentDetails(app, incident))
+		}
+	case db.IntegrationTypeAWSOpsAgent:
+		openCriticalKey, openWarningKey, err := n.getOpenIncidents(notification)
+		if err != nil {
+			klog.Errorln(err)
+			return
+		}
+		openKey := cmp.Or(openCriticalKey, openWarningKey)
+		switch {
+		case incident.Resolved():
+			if openKey != "" {
+				n.onResolve(openKey, notification, nil)
+			}
+		case openKey == "":
+			n.onOpen(fmt.Sprintf("coroot:%s:incident:%s", project.Id, incident.Key), notification, incidentDetails(app, incident))
 		}
 	default:
 		klog.Errorln("unknown destination:", destination)

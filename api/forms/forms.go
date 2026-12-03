@@ -168,6 +168,7 @@ type ApplicationCategoryForm struct {
 	Test *struct {
 		Incident   *db.ApplicationCategoryNotificationDestinations `json:"incident,omitempty"`
 		Deployment *db.ApplicationCategoryNotificationDestinations `json:"deployment,omitempty"`
+		Alert      *db.ApplicationCategoryNotificationDestinations `json:"alert,omitempty"`
 	} `json:"test,omitempty"`
 }
 
@@ -213,6 +214,11 @@ func (f *ApplicationCategoryForm) SendTestNotification(ctx context.Context, proj
 		if webhook := f.Test.Incident.Webhook; webhook != nil && integrations.Webhook != nil {
 			client = notifications.NewWebhook(integrations.Webhook)
 		}
+		if awsOpsAgent := f.Test.Incident.AWSOpsAgent; awsOpsAgent != nil && integrations.AWSOpsAgent != nil {
+			if agent := integrations.AWSOpsAgent.GetAgent(awsOpsAgent.Agent); agent != nil {
+				client = notifications.NewAWSOpsAgent(agent)
+			}
+		}
 		if client != nil {
 			return client.SendIncident(ctx, integrations.BaseUrl, testIncidentNotification(project))
 		}
@@ -228,6 +234,30 @@ func (f *ApplicationCategoryForm) SendTestNotification(ctx context.Context, proj
 		}
 		if client != nil {
 			return client.SendDeployment(ctx, project, testDeploymentNotification(project))
+		}
+	case f.Test.Alert != nil:
+		if slack := f.Test.Alert.Slack; slack != nil && integrations.Slack != nil {
+			client = notifications.NewSlack(integrations.Slack.Token, cmp.Or(slack.Channel, integrations.Slack.DefaultChannel))
+		}
+		if teams := f.Test.Alert.Teams; teams != nil && integrations.Teams != nil {
+			client = notifications.NewTeams(integrations.Teams.GetWebhookUrl(teams.Channel))
+		}
+		if pagerduty := f.Test.Alert.Pagerduty; pagerduty != nil && integrations.Pagerduty != nil {
+			client = notifications.NewPagerduty(integrations.Pagerduty.IntegrationKey)
+		}
+		if opsgenie := f.Test.Alert.Opsgenie; opsgenie != nil && integrations.Opsgenie != nil {
+			client = notifications.NewOpsgenie(integrations.Opsgenie.ApiKey, integrations.Opsgenie.EUInstance)
+		}
+		if webhook := f.Test.Alert.Webhook; webhook != nil && integrations.Webhook != nil {
+			client = notifications.NewWebhook(integrations.Webhook)
+		}
+		if awsOpsAgent := f.Test.Alert.AWSOpsAgent; awsOpsAgent != nil && integrations.AWSOpsAgent != nil {
+			if agent := integrations.AWSOpsAgent.GetAgent(awsOpsAgent.Agent); agent != nil {
+				client = notifications.NewAWSOpsAgent(agent)
+			}
+		}
+		if client != nil {
+			return client.SendAlert(ctx, integrations.BaseUrl, testAlertNotification(project))
 		}
 	}
 	return nil
@@ -342,6 +372,8 @@ func NewIntegrationForm(t db.IntegrationType, globalClickHouse *db.IntegrationCl
 		return &IntegrationFormOpsgenie{}
 	case db.IntegrationTypeWebhook:
 		return &IntegrationFormWebhook{}
+	case db.IntegrationTypeAWSOpsAgent:
+		return &IntegrationFormAWSOpsAgent{}
 	}
 	return nil
 }
@@ -698,6 +730,58 @@ func (f *IntegrationFormOpsgenie) Update(ctx context.Context, project *db.Projec
 
 func (f *IntegrationFormOpsgenie) Test(ctx context.Context, project *db.Project) error {
 	return notifications.NewOpsgenie(f.ApiKey, f.EUInstance).SendIncident(ctx, project.Settings.Integrations.BaseUrl, testIncidentNotification(project))
+}
+
+type IntegrationFormAWSOpsAgent struct {
+	db.IntegrationAWSOpsAgent
+}
+
+func (f *IntegrationFormAWSOpsAgent) Valid() bool {
+	if len(f.Agents) == 0 {
+		return true
+	}
+	if err := f.Validate(); err != nil {
+		return false
+	}
+	return true
+}
+
+func (f *IntegrationFormAWSOpsAgent) Get(project *db.Project, masked bool) {
+	cfg := project.Settings.Integrations.AWSOpsAgent
+	if cfg == nil {
+		f.Incidents = true
+		f.Alerts = ptrBool(true)
+		f.Agents = []db.IntegrationAWSOpsAgentAgent{{Name: db.AWSOpsAgentDefaultAgentName, AuthType: db.AWSOpsAgentAuthTypeHMAC}}
+		f.DefaultAgent = db.AWSOpsAgentDefaultAgentName
+		return
+	}
+	f.IntegrationAWSOpsAgent = *cfg
+	f.DefaultAgent = cfg.GetDefaultAgent()
+	f.Agents = make([]db.IntegrationAWSOpsAgentAgent, len(cfg.Agents))
+	for i, a := range cfg.Agents {
+		f.Agents[i] = a
+		if masked {
+			f.Agents[i].WebhookUrl = hidden
+			f.Agents[i].Secret = hidden
+		}
+	}
+}
+
+func (f *IntegrationFormAWSOpsAgent) Update(ctx context.Context, project *db.Project, remove bool) error {
+	cfg := &f.IntegrationAWSOpsAgent
+	if remove || len(f.Agents) == 0 {
+		cfg = nil
+	}
+	project.Settings.Integrations.AWSOpsAgent = cfg
+	return nil
+}
+
+func (f *IntegrationFormAWSOpsAgent) Test(ctx context.Context, project *db.Project) error {
+	agent := f.GetAgent("")
+	if agent == nil {
+		return errors.New("no agents configured")
+	}
+	return notifications.NewAWSOpsAgent(agent).SendIncident(ctx, project.Settings.Integrations.BaseUrl, testIncidentNotification(project))
 }
 
 type IntegrationFormWebhook struct {

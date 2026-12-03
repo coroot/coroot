@@ -235,6 +235,19 @@ projects: # Create or update projects (configuration file only).
         incidentTemplate: ""    # Incident template (required if `incidents: true`).
         deploymentTemplate: ""  # Deployment template (required if `deployments: true`).
         alertTemplate: ""       # Alert template (required if `alerts: true`).
+      awsOpsAgent:
+        agents:                  # AWS Ops Agent webhooks (each agent is a webhook of an Agent Space).
+          - name: default        # Agent name (required).
+            webhookURL:          # Webhook URL (required).
+            authType: hmac       # Webhook authentication type: `hmac` or `apiKey` (default: `hmac`).
+            secret:              # Webhook signing secret or API key (required).
+          - name: payments
+            webhookURL:
+            authType: apiKey
+            secret:
+        defaultAgent: default    # The agent used unless an application category specifies another one (default: "default").
+        incidents: false         # Notify of incidents (SLO violations).
+        alerts: false            # Notify of alerts.
     # Project application category settings.
     applicationCategories:
       - name:               # Application category name (required).
@@ -256,6 +269,9 @@ projects: # Create or update projects (configuration file only).
               enabled: false
             webhook:
               enabled: false
+            awsOpsAgent:
+              enabled: false
+              agent: payments # AWS Ops Agent name (the integration's default agent is used if empty).
           deployments:        # Notify of deployments.
             enabled: true
             slack:
@@ -280,6 +296,9 @@ projects: # Create or update projects (configuration file only).
               enabled: false
             webhook:
               enabled: false
+            awsOpsAgent:
+              enabled: false
+              agent: payments # AWS Ops Agent name (the integration's default agent is used if empty).
     # Project custom applications settings.
     customApplications:
       - name: custom-app

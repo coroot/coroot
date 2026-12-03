@@ -229,6 +229,7 @@ Coroot can send alert notifications through the following integrations:
 * [Microsoft Teams](/alerting/teams)
 * [Pagerduty](/alerting/pagerduty)
 * [OpsGenie](/alerting/opsgenie)
+* [AWS Ops Agent](/alerting/aws-ops-agent)
 * [Webhook](/alerting/webhook)
 
 To configure notification integrations, go to **Project Settings** → **Integrations**.

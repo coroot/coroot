@@ -47,11 +47,12 @@ type ApplicationCategoryAlertNotificationSettings struct {
 }
 
 type ApplicationCategoryNotificationDestinations struct {
-	Slack     *ApplicationCategoryNotificationSettingsSlack     `json:"slack,omitempty" yaml:"slack,omitempty"`
-	Teams     *ApplicationCategoryNotificationSettingsTeams     `json:"teams,omitempty" yaml:"teams,omitempty"`
-	Pagerduty *ApplicationCategoryNotificationSettingsPagerduty `json:"pagerduty,omitempty" yaml:"pagerduty,omitempty"`
-	Opsgenie  *ApplicationCategoryNotificationSettingsOpsgenie  `json:"opsgenie,omitempty" yaml:"opsgenie,omitempty"`
-	Webhook   *ApplicationCategoryNotificationSettingsWebhook   `json:"webhook,omitempty" yaml:"webhook,omitempty"`
+	Slack       *ApplicationCategoryNotificationSettingsSlack       `json:"slack,omitempty" yaml:"slack,omitempty"`
+	Teams       *ApplicationCategoryNotificationSettingsTeams       `json:"teams,omitempty" yaml:"teams,omitempty"`
+	Pagerduty   *ApplicationCategoryNotificationSettingsPagerduty   `json:"pagerduty,omitempty" yaml:"pagerduty,omitempty"`
+	Opsgenie    *ApplicationCategoryNotificationSettingsOpsgenie    `json:"opsgenie,omitempty" yaml:"opsgenie,omitempty"`
+	Webhook     *ApplicationCategoryNotificationSettingsWebhook     `json:"webhook,omitempty" yaml:"webhook,omitempty"`
+	AWSOpsAgent *ApplicationCategoryNotificationSettingsAWSOpsAgent `json:"aws_ops_agent,omitempty" yaml:"awsOpsAgent,omitempty"`
 }
 
 func (s ApplicationCategoryNotificationDestinations) hasEnabled() bool {
@@ -59,7 +60,8 @@ func (s ApplicationCategoryNotificationDestinations) hasEnabled() bool {
 		(s.Teams != nil && s.Teams.Enabled) ||
 		(s.Pagerduty != nil && s.Pagerduty.Enabled) ||
 		(s.Opsgenie != nil && s.Opsgenie.Enabled) ||
-		(s.Webhook != nil && s.Webhook.Enabled)
+		(s.Webhook != nil && s.Webhook.Enabled) ||
+		(s.AWSOpsAgent != nil && s.AWSOpsAgent.Enabled)
 }
 
 type ApplicationCategoryNotificationSettingsSlack struct {
@@ -82,6 +84,11 @@ type ApplicationCategoryNotificationSettingsOpsgenie struct {
 
 type ApplicationCategoryNotificationSettingsWebhook struct {
 	Enabled bool `json:"enabled" yaml:"enabled"`
+}
+
+type ApplicationCategoryNotificationSettingsAWSOpsAgent struct {
+	Enabled bool   `json:"enabled" yaml:"enabled"`
+	Agent   string `json:"agent" yaml:"agent,omitempty"`
 }
 
 func (p *Project) CalcApplicationCategory(appId model.ApplicationId) model.ApplicationCategory {
@@ -304,6 +311,35 @@ func (p *Project) GetApplicationCategories() map[model.ApplicationCategory]*Appl
 				category.NotificationSettings.Alerts.Opsgenie = nil
 			}
 		}
+		{
+			integrationAWSOpsAgent := p.Settings.Integrations.AWSOpsAgent
+			if integrationAWSOpsAgent != nil {
+				if integrationAWSOpsAgent.Incidents {
+					if category.NotificationSettings.Incidents.AWSOpsAgent == nil {
+						category.NotificationSettings.Incidents.Enabled = true
+						category.NotificationSettings.Incidents.AWSOpsAgent = &ApplicationCategoryNotificationSettingsAWSOpsAgent{Enabled: true}
+					}
+					if category.NotificationSettings.Incidents.AWSOpsAgent.Agent == "" {
+						category.NotificationSettings.Incidents.AWSOpsAgent.Agent = integrationAWSOpsAgent.GetDefaultAgent()
+					}
+				}
+				if boolValue(integrationAWSOpsAgent.Alerts) {
+					if category.NotificationSettings.Alerts.AWSOpsAgent == nil {
+						category.NotificationSettings.Alerts.Enabled = true
+						category.NotificationSettings.Alerts.AWSOpsAgent = &ApplicationCategoryNotificationSettingsAWSOpsAgent{Enabled: true}
+					}
+					if category.NotificationSettings.Alerts.AWSOpsAgent.Agent == "" {
+						category.NotificationSettings.Alerts.AWSOpsAgent.Agent = integrationAWSOpsAgent.GetDefaultAgent()
+					}
+				}
+			}
+			if integrationAWSOpsAgent == nil || !integrationAWSOpsAgent.Incidents {
+				category.NotificationSettings.Incidents.AWSOpsAgent = nil
+			}
+			if integrationAWSOpsAgent == nil || !boolValue(integrationAWSOpsAgent.Alerts) {
+				category.NotificationSettings.Alerts.AWSOpsAgent = nil
+			}
+		}
 
 		if !category.NotificationSettings.Incidents.hasEnabled() {
 			category.NotificationSettings.Incidents.Enabled = false
@@ -370,6 +406,14 @@ func (p *Project) NewApplicationCategory() *ApplicationCategory {
 			category.NotificationSettings.Alerts.Opsgenie = &ApplicationCategoryNotificationSettingsOpsgenie{}
 		}
 	}
+	if awsOpsAgent := p.Settings.Integrations.AWSOpsAgent; awsOpsAgent != nil {
+		if awsOpsAgent.Incidents {
+			category.NotificationSettings.Incidents.AWSOpsAgent = &ApplicationCategoryNotificationSettingsAWSOpsAgent{Agent: awsOpsAgent.GetDefaultAgent()}
+		}
+		if boolValue(awsOpsAgent.Alerts) {
+			category.NotificationSettings.Alerts.AWSOpsAgent = &ApplicationCategoryNotificationSettingsAWSOpsAgent{Agent: awsOpsAgent.GetDefaultAgent()}
+		}
+	}
 	return category
 }
 
@@ -432,6 +476,16 @@ func (db *DB) SaveApplicationCategory(project *Project, name model.ApplicationCa
 	if teams := categorySettings.NotificationSettings.Alerts.Teams; teams != nil {
 		if t := project.Settings.Integrations.Teams; t != nil && teams.Channel == t.GetDefaultChannel() {
 			teams.Channel = ""
+		}
+	}
+	if awsOpsAgent := categorySettings.NotificationSettings.Incidents.AWSOpsAgent; awsOpsAgent != nil {
+		if a := project.Settings.Integrations.AWSOpsAgent; a != nil && awsOpsAgent.Agent == a.GetDefaultAgent() {
+			awsOpsAgent.Agent = ""
+		}
+	}
+	if awsOpsAgent := categorySettings.NotificationSettings.Alerts.AWSOpsAgent; awsOpsAgent != nil {
+		if a := project.Settings.Integrations.AWSOpsAgent; a != nil && awsOpsAgent.Agent == a.GetDefaultAgent() {
+			awsOpsAgent.Agent = ""
 		}
 	}
 
