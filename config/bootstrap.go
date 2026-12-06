@@ -53,6 +53,11 @@ func (cfg *Config) Bootstrap(database *db.DB) error {
 		byName[p.Name] = p
 		p.Settings.Readonly = false
 		p.Settings.Integrations.NotificationIntegrations.Readonly = false
+		if c := p.Settings.CustomCloudPricing; c != nil && c.Readonly {
+			editable := *c
+			editable.Readonly = false
+			p.Settings.CustomCloudPricing = &editable
+		}
 	}
 	type projectInspectionOverrides struct {
 		project   *db.Project
@@ -104,6 +109,13 @@ func (cfg *Config) Bootstrap(database *db.DB) error {
 		}
 		if p.InspectionOverrides != nil {
 			inspectionOverrides = append(inspectionOverrides, projectInspectionOverrides{project: pp, overrides: p.InspectionOverrides})
+		}
+		if p.CustomCloudPricing != nil {
+			pp.Settings.CustomCloudPricing = &db.CustomCloudPricing{
+				PerCPUCore:  p.CustomCloudPricing.PerCPUCore,
+				PerMemoryGb: p.CustomCloudPricing.PerMemoryGb,
+				Readonly:    true,
+			}
 		}
 	}
 	for _, po := range inspectionOverrides {

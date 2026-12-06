@@ -390,6 +390,11 @@ projects: # Create or update projects (configuration file only).
         - applicationId: default:Deployment:vllm
           objectivePercent: 99
           objectiveThreshold: 30s
+    # Node prices for clouds without built-in pricing, in USD per hour.
+    # Prices set here cannot be changed in the UI.
+    customCloudPricing:
+      perCPUCore: 0.0013 # per vCPU
+      perMemoryGb: 0.0006 # per GB of memory
 
 # Single Sign-on configuration (Coroot Enterprise edition only).
 # Choose either SAML or OIDC as the provider.
