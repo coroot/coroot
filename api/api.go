@@ -906,7 +906,7 @@ func (api *Api) CustomCloudPricing(w http.ResponseWriter, r *http.Request, u *db
 			http.Error(w, "Invalid form", http.StatusBadRequest)
 			return
 		}
-		form.CustomCloudPricing.Readonly = false
+		form.Readonly = false
 		p.Settings.CustomCloudPricing = &form.CustomCloudPricing
 	default:
 		http.Error(w, "", http.StatusMethodNotAllowed)

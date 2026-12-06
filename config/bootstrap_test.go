@@ -8,6 +8,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const (
+	pricedProject   = "priced"
+	unpricedProject = "unpriced"
+)
+
 func TestBootstrapCustomCloudPricing(t *testing.T) {
 	database, err := db.NewSqlite(t.TempDir(), false)
 	require.NoError(t, err)
@@ -27,36 +32,36 @@ func TestBootstrapCustomCloudPricing(t *testing.T) {
 
 	cfg := &Config{Projects: []Project{
 		{
-			Name:               "priced",
-			ApiKeys:            []db.ApiKey{{Key: "priced", Description: "default"}},
+			Name:               pricedProject,
+			ApiKeys:            []db.ApiKey{{Key: pricedProject, Description: "default"}},
 			CustomCloudPricing: &CustomCloudPricing{PerCPUCore: 0.0013, PerMemoryGb: 0.0006},
 		},
 		{
-			Name:    "unpriced",
-			ApiKeys: []db.ApiKey{{Key: "unpriced", Description: "default"}},
+			Name:    unpricedProject,
+			ApiKeys: []db.ApiKey{{Key: unpricedProject, Description: "default"}},
 		},
 	}}
 
 	require.NoError(t, cfg.Bootstrap(database))
-	assert.Equal(t, &db.CustomCloudPricing{PerCPUCore: 0.0013, PerMemoryGb: 0.0006, Readonly: true}, pricing("priced"))
-	assert.True(t, pricing("unpriced").Default)
-	assert.False(t, pricing("unpriced").Readonly)
+	assert.Equal(t, &db.CustomCloudPricing{PerCPUCore: 0.0013, PerMemoryGb: 0.0006, Readonly: true}, pricing(pricedProject))
+	assert.True(t, pricing(unpricedProject).Default)
+	assert.False(t, pricing(unpricedProject).Readonly)
 
 	cfg.Projects[0].CustomCloudPricing = nil
 	require.NoError(t, cfg.Bootstrap(database))
-	assert.Equal(t, &db.CustomCloudPricing{PerCPUCore: 0.0013, PerMemoryGb: 0.0006}, pricing("priced"))
-	assert.True(t, pricing("unpriced").Default)
+	assert.Equal(t, &db.CustomCloudPricing{PerCPUCore: 0.0013, PerMemoryGb: 0.0006}, pricing(pricedProject))
+	assert.True(t, pricing(unpricedProject).Default)
 }
 
 func TestCustomCloudPricingValidate(t *testing.T) {
-	assert.NoError(t, (&CustomCloudPricing{PerCPUCore: 0.0013, PerMemoryGb: 0.0006}).Validate())
-	assert.Error(t, (&CustomCloudPricing{PerMemoryGb: 0.0006}).Validate())
-	assert.Error(t, (&CustomCloudPricing{PerCPUCore: 0.0013, PerMemoryGb: -1}).Validate())
+	require.NoError(t, (&CustomCloudPricing{PerCPUCore: 0.0013, PerMemoryGb: 0.0006}).Validate())
+	require.Error(t, (&CustomCloudPricing{PerMemoryGb: 0.0006}).Validate())
+	require.Error(t, (&CustomCloudPricing{PerCPUCore: 0.0013, PerMemoryGb: -1}).Validate())
 
 	p := Project{
-		Name:               "priced",
-		ApiKeys:            []db.ApiKey{{Key: "priced", Description: "default"}},
+		Name:               pricedProject,
+		ApiKeys:            []db.ApiKey{{Key: pricedProject, Description: "default"}},
 		CustomCloudPricing: &CustomCloudPricing{PerCPUCore: 0.0013},
 	}
-	assert.ErrorContains(t, p.Validate(), "invalid customCloudPricing: perMemoryGb must be greater than 0")
+	require.ErrorContains(t, p.Validate(), "invalid customCloudPricing: perMemoryGb must be greater than 0")
 }
