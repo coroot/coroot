@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![](https://img.shields.io/badge/slack-coroot-brightgreen.svg?logo=slack)](https://coroot.com/join-slack-community/)
 
-### [Features](#features) | [Installation](https://docs.coroot.com/) | [Documentation](https://docs.coroot.com/) | [Community & Support](#community--support) | [Live demo](https://demo.coroot.com/) | [Coroot Enterprise](https://coroot.com/enterprise/) 
+### [Features](#features) | [Installation](https://docs.coroot.com/) | [Documentation](https://docs.coroot.com/) | [Community & Support](#community--support) | [Live demo](https://demo.coroot.com/) | [Adopters](https://github.com/coroot/coroot/blob/main/ADOPTERS.md) | [Coroot Enterprise](https://coroot.com/enterprise/) 
 
 
 ## Open-source observability augmented with actionable insights
@@ -118,6 +118,8 @@ A live demo of Coroot is available at [demo.coroot.com](https://demo.coroot.com/
 * [GitHub Discussions](https://github.com/coroot/coroot/discussions)
 * [GitHub Issues](https://github.com/coroot/coroot/issues)
 * Twitter: [@coroot_com](https://twitter.com/coroot_com)
+
+Using Coroot? Add your organization to [ADOPTERS.md](https://github.com/coroot/coroot/blob/main/ADOPTERS.md).
 
 
 ## Contributing
