@@ -170,6 +170,52 @@ export default class Api {
         }
     }
 
+    supportPortal(form, cb) {
+        if (form) {
+            this.post(`support/portal`, form, cb);
+        } else {
+            this.get(`support/portal`, {}, cb);
+        }
+    }
+
+    snapshots(cb) {
+        this.request({ method: 'get', url: `snapshots` }, cb);
+    }
+
+    getSnapshot(id, cb) {
+        // a preview is collected on the first request
+        this.request({ method: 'get', url: `snapshots/${id}`, timeout: 900000 }, cb);
+    }
+
+    uploadSnapshot(file, cb) {
+        this.request({ method: 'post', url: `snapshots`, data: file, headers: { 'Content-Type': 'application/gzip' }, timeout: 300000 }, cb);
+    }
+
+    delSnapshot(id, cb) {
+        this.del(`snapshots/${id}`, cb);
+    }
+
+    supportTickets(appId, form, cb) {
+        const url = this.projectPath(`support/tickets`);
+        if (form) {
+            this.post(url, form, cb);
+        } else {
+            this.request({ method: 'get', url, params: { app: appId || undefined } }, cb);
+        }
+    }
+
+    delSupportTicket(ticketId, cb) {
+        this.del(this.projectPath(`support/tickets/${ticketId}`), cb);
+    }
+
+    supportSnapshotUrl(params) {
+        return this.basePath + 'api/' + this.projectPath(`support/snapshot`) + '?' + new URLSearchParams(params).toString();
+    }
+
+    supportTemplates(appId, cb) {
+        this.get(this.projectPath(`support/templates`), { app: appId }, cb);
+    }
+
     getProject(projectId, cb) {
         this.get(`project/${projectId || ''}`, {}, cb);
     }

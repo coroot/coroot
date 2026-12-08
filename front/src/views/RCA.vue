@@ -70,6 +70,12 @@
                     </template>
                 </template>
 
+                <template v-else-if="rca.summary.propagation_map">
+                    <div class="mt-5 mb-3 text-h6"><v-icon>mdi-graph-outline</v-icon> Propagation map</div>
+                    <div class="caption grey--text mb-3">The AI summary is not available for this report.</div>
+                    <PropagationMap :applications="rca.summary.propagation_map.applications" />
+                </template>
+
                 <template v-if="rca.summary.immediate_fixes">
                     <div class="mt-5 mb-3 text-h6"><v-icon color="red">mdi-fire-extinguisher</v-icon> Immediate Fixes</div>
                     <Markdown :src="rca.summary.immediate_fixes" :widgets="[]" />

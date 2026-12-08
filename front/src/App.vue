@@ -14,10 +14,10 @@
             <template #prepend>
                 <div class="mx-2 my-3">
                     <router-link :to="project ? { name: 'overview', query: $utils.contextQuery() } : { name: 'index' }">
-                        <img :src="`${$coroot.base_path}static/${logo}`" height="38" class="logo" alt=":~#" />
+                        <img :src="$coroot.base_path + logo" height="38" class="logo" alt=":~#" />
                     </router-link>
                 </div>
-                <v-list v-if="project" dense class="pa-0">
+                <v-list v-if="project && !snapshot" dense class="pa-0">
                     <v-list-item @click="search = true">
                         <v-list-item-icon class="mr-3">
                             <v-icon dark>mdi-magnify</v-icon>
@@ -29,7 +29,7 @@
                 </v-list>
             </template>
 
-            <v-list v-if="project" dense class="ma-0 pa-0">
+            <v-list v-if="project && !snapshot" dense class="ma-0 pa-0">
                 <v-list-item
                     v-for="(v, id) in views"
                     :to="{
@@ -94,6 +94,7 @@
                                     <v-list-item-subtitle class="mb-0">Project</v-list-item-subtitle>
                                     <v-list-item-title style="line-height: inherit">
                                         <template v-if="project">{{ project.name }}</template>
+                                        <template v-else-if="snapshot">snapshot</template>
                                         <template v-else>choose a project</template>
                                     </v-list-item-title>
                                 </v-list-item-content>
@@ -130,10 +131,13 @@
                                 </v-list-item>
                             </template>
                             <v-list-item v-else-if="!projects.length"> no projects available </v-list-item>
+                            <v-list-item v-if="ee" :to="{ name: 'snapshot_import' }" exact>
+                                <v-icon small class="mr-1">mdi-camera-outline</v-icon> snapshots
+                            </v-list-item>
                         </v-list>
                     </v-menu>
 
-                    <v-list-item :to="{ name: project ? 'project_settings' : 'project_new' }">
+                    <v-list-item :to="{ name: project && !snapshot ? 'project_settings' : 'project_new' }">
                         <v-list-item-icon class="mr-3">
                             <v-icon dark>mdi-cog</v-icon>
                         </v-list-item-icon>
@@ -192,7 +196,7 @@
                                 <v-icon small class="mr-1">mdi-slack</v-icon>Slack chat
                             </v-list-item>
                             <v-divider />
-                            <v-list-item> Coroot Edition: {{ $coroot.edition }} </v-list-item>
+                            <v-list-item> Coroot Edition: {{ $coroot.edition }}{{ partner ? ` (${partner.name})` : '' }} </v-list-item>
                             <v-list-item href="https://github.com/coroot/coroot/releases" target="_blank">
                                 Version: {{ $coroot.version }}
                             </v-list-item>
@@ -272,9 +276,11 @@
                     </div>
                 </v-alert>
 
+                <SnapshotBanner v-if="snapshot" :projectId="$route.params.projectId" @loaded="(v) => (snapshotLoaded = v)" />
+
                 <Welcome v-if="$route.name === 'index' && user && !projects.length" :user="user" />
 
-                <router-view v-else />
+                <router-view v-else-if="!snapshot || snapshotLoaded" />
 
                 <ChangePassword v-if="user" v-model="changePassword" />
                 <ApiKeys v-if="user" v-model="apiKeys" :user="user" />
@@ -297,11 +303,23 @@ import ChangePassword from './views/auth/ChangePassword.vue';
 import ApiKeys from './views/auth/ApiKeys.vue';
 import CloudPromoDialog from './components/CloudPromoDialog.vue';
 import LicenseCheck from './components/LicenseCheck.vue';
+import SnapshotBanner from './components/SnapshotBanner.vue';
 import { views } from '@/views/Views.vue';
 import './app.css';
 
 export default {
-    components: { Welcome, Search, CheckForUpdates, ThemeSelector, AgentInstallation, ChangePassword, ApiKeys, CloudPromoDialog, LicenseCheck },
+    components: {
+        Welcome,
+        Search,
+        CheckForUpdates,
+        ThemeSelector,
+        AgentInstallation,
+        ChangePassword,
+        ApiKeys,
+        CloudPromoDialog,
+        LicenseCheck,
+        SnapshotBanner,
+    },
 
     data() {
         let menuCollapsed = this.$storage.local('menu-collapsed');
@@ -309,6 +327,7 @@ export default {
             menuCollapsed = this.$vuetify.breakpoint.xsOnly;
         }
         return {
+            snapshotLoaded: false,
             user: null,
             context: this.$api.context,
             changePassword: false,
@@ -366,15 +385,24 @@ export default {
         },
         logo() {
             if (this.menuCollapsed) {
-                return 'icon.svg';
+                return 'static/icon.svg';
+            }
+            if (this.partner) {
+                return this.partner.logo;
             }
             if (this.ee) {
-                return 'logo-ee.svg';
+                return 'static/logo-ee.svg';
             }
-            return 'logo.svg';
+            return 'static/logo.svg';
         },
         ee() {
             return this.$coroot.edition === 'Enterprise';
+        },
+        partner() {
+            return this.$coroot.partner;
+        },
+        snapshot() {
+            return this.$utils.isSnapshot(this.$route.params.projectId);
         },
         menu() {
             return !this.$route.meta.anonymous;
@@ -493,7 +521,7 @@ export default {
             this.$storage.local('menu-collapsed', this.menuCollapsed);
         },
         searchListener(e) {
-            if (this.project && (e.metaKey || e.ctrlKey) && e.key === 'k') {
+            if (this.project && !this.snapshot && (e.metaKey || e.ctrlKey) && e.key === 'k') {
                 e.preventDefault();
                 this.search = true;
             }

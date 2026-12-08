@@ -224,6 +224,11 @@
         <template v-if="tab === 'cloud'">
             <Cloud />
         </template>
+
+        <template v-if="tab === 'support' && $coroot.partner && $coroot.partner.support">
+            <h1 class="text-h5 my-5">{{ $coroot.partner.support.title }}</h1>
+            <IntegrationSupportPortal :projectId="projectId" />
+        </template>
     </div>
 </template>
 
@@ -244,6 +249,7 @@ import SSO from './SSO.vue';
 import IntegrationAI from '@/views/IntegrationAI.vue';
 import Cloud from './cloud/Cloud.vue';
 import ProjectStatus from '@/views/ProjectStatus.vue';
+import IntegrationSupportPortal from '@/views/IntegrationSupportPortal.vue';
 
 export default {
     props: {
@@ -252,6 +258,7 @@ export default {
     },
 
     components: {
+        IntegrationSupportPortal,
         ProjectStatus,
         IntegrationAI,
         CustomApplications,
@@ -321,6 +328,10 @@ export default {
             ];
             if (this.$coroot.edition === 'Enterprise') {
                 tabs = tabs.filter((t) => t.id !== 'cloud');
+            }
+            const support = this.$coroot.partner && this.$coroot.partner.support;
+            if (support) {
+                tabs.push({ id: 'support', name: support.title });
             }
             return tabs;
         },
