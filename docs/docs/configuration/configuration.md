@@ -300,6 +300,7 @@ projects: # Create or update projects (configuration file only).
               enabled: false
               agent: payments # AWS Ops Agent name (the integration's default agent is used if empty).
     # Project custom applications settings.
+    # Optionally specify the name as "namespace/appname" to assign a custom namespace.
     customApplications:
       - name: custom-app
         instancePatterns:
