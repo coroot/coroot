@@ -892,6 +892,10 @@ func (api *Api) CustomCloudPricing(w http.ResponseWriter, r *http.Request, u *db
 		http.Error(w, "You are not allowed to configure custom cloud pricing.", http.StatusForbidden)
 		return
 	}
+	if p.Settings.CustomCloudPricing != nil && p.Settings.CustomCloudPricing.Readonly {
+		http.Error(w, "Custom cloud pricing is defined through the config and cannot be modified via the UI.", http.StatusForbidden)
+		return
+	}
 	switch r.Method {
 	case http.MethodDelete:
 		p.Settings.CustomCloudPricing = nil
@@ -902,6 +906,7 @@ func (api *Api) CustomCloudPricing(w http.ResponseWriter, r *http.Request, u *db
 			http.Error(w, "Invalid form", http.StatusBadRequest)
 			return
 		}
+		form.Readonly = false
 		p.Settings.CustomCloudPricing = &form.CustomCloudPricing
 	default:
 		http.Error(w, "", http.StatusMethodNotAllowed)
