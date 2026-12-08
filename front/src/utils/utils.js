@@ -47,6 +47,19 @@ export default class Utils {
         };
     }
 
+    isSnapshot(projectId) {
+        return !!projectId && projectId.startsWith('snapshot-');
+    }
+
+    snapshotPreviewId(req) {
+        const bytes = new TextEncoder().encode(JSON.stringify(req));
+        return 'snapshot-preview-' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    isHttpUrl(url) {
+        return /^https?:\/\//i.test(url || '');
+    }
+
     contextQuery() {
         const r = this.router.currentRoute;
         if (!r) {

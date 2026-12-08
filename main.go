@@ -297,6 +297,7 @@ func readIndexHtml(basePath, version, instanceUuid string, checkForUpdates bool,
 		InstanceUUID     string
 		CheckForUpdates  bool
 		Edition          string
+		Partner          string
 		CloudURL         string
 		DefaultTimeRange string
 	}{

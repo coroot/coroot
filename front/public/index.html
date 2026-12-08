@@ -15,6 +15,7 @@
             instance_uuid: '{{.InstanceUUID}}',
             check_for_updates: {{.CheckForUpdates}},
             edition: '{{.Edition}}',
+            partner: {{or .Partner "null"}},
             cloud_url: '{{.CloudURL}}',
             default_time_range: '{{.DefaultTimeRange}}',
         };

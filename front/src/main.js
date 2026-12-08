@@ -17,6 +17,7 @@ import Login from '@/views/auth/Login.vue';
 import Logout from '@/views/auth/Logout.vue';
 import Saml from '@/views/auth/Saml.vue';
 import MCPConsent from '@/views/auth/MCPConsent.vue';
+import SnapshotImport from '@/views/SnapshotImport.vue';
 
 Vue.config.productionTip = false;
 Vue.config.devtools = false;
@@ -32,6 +33,7 @@ const router = new VueRouter({
         { path: '/logout', name: 'logout', component: Logout, meta: { anonymous: true } },
         { path: '/sso/saml', name: 'saml', component: Saml, meta: { anonymous: true } },
         { path: '/auth/mcp-consent', name: 'mcp-consent', component: MCPConsent },
+        { path: '/snapshots/import', name: 'snapshot_import', component: SnapshotImport },
         { path: '/p/settings/:tab?', name: 'project_new', component: Project, props: true },
         { path: '/p/:projectId/settings/:tab?', name: 'project_settings', component: Project, props: true, meta: { stats: { params: ['tab'] } } },
         {

@@ -5,6 +5,10 @@
         <div v-if="app">
             <AppMap v-if="app.app_map" :map="app.app_map" class="py-2" />
 
+            <div v-if="supportAvailable" class="d-flex justify-end mt-2">
+                <SupportTicket :appId="id" />
+            </div>
+
             <v-tabs v-if="app.reports && app.reports.length" height="40" show-arrows slider-size="2" class="mt-3">
                 <v-tab v-for="r in app.reports" :key="r.name" :to="{ params: { report: r.name }, query: $utils.contextQuery() }" exact-path>
                     <Led v-if="r && (r.checks || r.instrumentation)" :status="r.status" />
@@ -44,6 +48,7 @@ import NoData from '../components/NoData';
 import Check from '../components/Check';
 import Led from '../components/Led';
 import ApplicationInstrumentation from '../components/ApplicationInstrumentation.vue';
+import SupportTicket from '../components/SupportTicket.vue';
 
 export default {
     props: {
@@ -51,7 +56,7 @@ export default {
         report: String,
     },
 
-    components: { Views, AppMap, Dashboard, NoData, Check, Led, ApplicationInstrumentation },
+    components: { Views, AppMap, Dashboard, NoData, Check, Led, ApplicationInstrumentation, SupportTicket },
 
     data() {
         return {
@@ -71,6 +76,13 @@ export default {
     computed: {
         name() {
             return this.$utils.appId(this.id).name;
+        },
+        supportAvailable() {
+            const support = this.$coroot.partner && this.$coroot.partner.support;
+            if (!support || this.$utils.isSnapshot(this.$route.params.projectId)) {
+                return false;
+            }
+            return !!this.app && (this.app.reports || []).some((r) => support.reports.includes(r.name));
         },
     },
 
