@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/coroot/coroot/prom"
 	"github.com/coroot/coroot/timeseries"
 	"github.com/coroot/coroot/utils"
+	"github.com/prometheus/prometheus/promql"
 	"k8s.io/klog"
 )
 
@@ -25,6 +27,7 @@ const (
 	QueryConcurrency   = 10
 	BackFillInterval   = 4 * timeseries.Hour
 	MinRefreshInterval = timeseries.Minute
+	maxChunkTimeouts   = 3
 )
 
 func (c *Cache) updater() {
@@ -76,7 +79,7 @@ func (c *Cache) getPromClient(project *db.Project) (prom.Client, error) {
 	return prom.NewClient(project.PrometheusConfig(c.globalPrometheus), project.ClickHouseConfig(c.globalClickHouse))
 }
 
-func (c *Cache) projectUpdateIteration(project *db.Project, step timeseries.Duration) error {
+func (c *Cache) projectUpdateIteration(project *db.Project, step timeseries.Duration, timeouts *sync.Map) error {
 	states, err := c.loadStates(project.Id)
 	if err != nil {
 		return fmt.Errorf("could not get query states: %w", err)
@@ -121,6 +124,7 @@ func (c *Cache) projectUpdateIteration(project *db.Project, step timeseries.Dura
 		if actualQueries[q] {
 			continue
 		}
+		timeouts.Delete(q)
 		if err := c.deleteState(s); err != nil {
 			klog.Warningln("failed to delete obsolete query state:", err)
 			continue
@@ -151,7 +155,7 @@ func (c *Cache) projectUpdateIteration(project *db.Project, step timeseries.Dura
 	for range QueryConcurrency {
 		wg.Go(func() {
 			for task := range tasks {
-				c.download(to, promClient, project.Id, step, task)
+				c.download(to, promClient, project.Id, step, task, timeouts)
 			}
 		})
 	}
@@ -191,6 +195,7 @@ func (c *Cache) updaterWorker(projects *sync.Map, projectId db.ProjectId, step t
 	}
 	c.lock.Unlock()
 
+	timeouts := &sync.Map{} // query -> chunkTimeouts
 	for {
 		start := time.Now()
 		p, ok := projects.Load(projectId)
@@ -199,7 +204,7 @@ func (c *Cache) updaterWorker(projects *sync.Map, projectId db.ProjectId, step t
 			return
 		}
 		project := p.(*db.Project)
-		if err := c.projectUpdateIteration(project, step); err != nil {
+		if err := c.projectUpdateIteration(project, step, timeouts); err != nil {
 			klog.Errorln(err)
 		}
 		duration := time.Since(start)
@@ -209,7 +214,7 @@ func (c *Cache) updaterWorker(projects *sync.Map, projectId db.ProjectId, step t
 	}
 }
 
-func (c *Cache) download(to timeseries.Time, promClient prom.Client, projectId db.ProjectId, step timeseries.Duration, task UpdateTask) {
+func (c *Cache) download(to timeseries.Time, promClient prom.Client, projectId db.ProjectId, step timeseries.Duration, task UpdateTask, timeouts *sync.Map) {
 	hash, jitter := QueryId(projectId, task.query.Query)
 	pointsCount := int(chunk.Size / step)
 	from := task.state.LastTs
@@ -218,17 +223,37 @@ func (c *Cache) download(to timeseries.Time, promClient prom.Client, projectId d
 	}
 	ctx := context.Background()
 	for _, i := range calcIntervals(from, step, to, jitter) {
+		chunkEnd := i.chunkTs.Add(timeseries.Duration(pointsCount-1) * step)
+		finalized := chunkEnd == i.toTs
 		vs, err := promClient.QueryRange(ctx, task.query.Query, task.query.Labels.Has, i.chunkTs, i.toTs, step)
 		if err != nil {
 			klog.Errorln("failed to query prometheus:", err)
 			task.state.LastError = err.Error()
+			// A finalized chunk that keeps timing out is skipped instead of being retried forever: the retries can get
+			// even more expensive (e.g., as ClickHouse merges the data into larger parts), and a stuck LastTs holds
+			// back the cache of the whole project.
+			var timeout promql.ErrQueryTimeout
+			skip := false
+			if finalized && errors.As(err, &timeout) {
+				skip = countTimeout(timeouts, task.query.Query, i) >= maxChunkTimeouts
+			} else {
+				timeouts.Delete(task.query.Query)
+			}
+			if skip {
+				task.state.LastTs = i.toTs
+			}
 			if err = c.saveState(task.state); err != nil {
 				klog.Errorln("failed to save query state:", err)
+				return
 			}
-			return
+			if !skip {
+				return
+			}
+			timeouts.Delete(task.query.Query)
+			klog.Warningf("%s: skipped chunk %s of query %q after %d timeouts", projectId, i, task.query.Query, maxChunkTimeouts)
+			continue
 		}
-		chunkEnd := i.chunkTs.Add(timeseries.Duration(pointsCount-1) * step)
-		finalized := chunkEnd == i.toTs
+		timeouts.Delete(task.query.Query)
 		err = c.writeChunk(projectId, hash, i.chunkTs, pointsCount, step, finalized, vs)
 		if err != nil {
 			klog.Errorln("failed to save chunk:", err)
@@ -243,6 +268,22 @@ func (c *Cache) download(to timeseries.Time, promClient prom.Client, projectId d
 			return
 		}
 	}
+}
+
+type chunkTimeouts struct {
+	interval interval
+	count    int
+}
+
+// countTimeout returns the number of consecutive timeouts of the given chunk of a query.
+// Only the last timed-out chunk is tracked per query.
+func countTimeout(timeouts *sync.Map, query string, i interval) int {
+	n := 1
+	if v, ok := timeouts.Load(query); ok && v.(chunkTimeouts).interval == i {
+		n = v.(chunkTimeouts).count + 1
+	}
+	timeouts.Store(query, chunkTimeouts{interval: i, count: n})
+	return n
 }
 
 func (c *Cache) writeChunk(projectId db.ProjectId, queryHash string, from timeseries.Time, pointsCount int, step timeseries.Duration, finalized bool, metrics []*model.MetricValues) error {
