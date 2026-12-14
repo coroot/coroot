@@ -123,9 +123,14 @@
                     <div class="d-flex mt-4" style="gap: 8px">
                         <v-btn color="primary" :disabled="loading || !configured" :loading="submitting" @click="submit"> Create ticket </v-btn>
                         <v-btn outlined color="primary" :disabled="loading || !range" @click="review">Review snapshot</v-btn>
-                        <v-btn outlined color="primary" :disabled="loading || !range" @click="download">Download snapshot</v-btn>
+                        <v-btn outlined color="primary" :disabled="loading || !range" :loading="downloading" @click="download"
+                            >Download snapshot</v-btn
+                        >
                     </div>
-                    <div class="caption mt-2">The snapshot is collected when you open or download it, which can take a minute.</div>
+                    <div v-if="downloading" class="caption mt-2">
+                        Collecting the snapshot, this can take a minute: the file is downloaded when it's ready.
+                    </div>
+                    <div v-else class="caption mt-2">The snapshot is collected when you open or download it, which can take a minute.</div>
                 </v-form>
             </v-card>
         </v-dialog>
@@ -149,6 +154,7 @@ export default {
             dialog: false,
             loading: false,
             submitting: false,
+            downloading: false,
             error: '',
             configured: false,
             showForm: false,
@@ -348,7 +354,11 @@ export default {
                 return;
             }
             const params = { app: this.appId, from: this.range.from, to: this.range.to, include: JSON.stringify(this.include), subject };
-            window.open(this.$api.supportSnapshotUrl(params), '_blank');
+            this.downloading = true;
+            this.$api.downloadSupportSnapshot(params, (error) => {
+                this.downloading = false;
+                this.error = error;
+            });
         },
         format(ts) {
             return this.$format.date(ts, '{MMM} {DD}, {HH}:{mm}');

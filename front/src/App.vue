@@ -131,7 +131,7 @@
                                 </v-list-item>
                             </template>
                             <v-list-item v-else-if="!projects.length"> no projects available </v-list-item>
-                            <v-list-item v-if="ee" :to="{ name: 'snapshot_import' }" exact>
+                            <v-list-item v-if="partner && partner.support" :to="{ name: 'snapshot_import' }" exact>
                                 <v-icon small class="mr-1">mdi-camera-outline</v-icon> snapshots
                             </v-list-item>
                         </v-list>

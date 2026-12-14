@@ -41,7 +41,7 @@
                         <template v-else>{{ t.portal_ticket_id || '—' }}</template>
                     </td>
                     <td class="text-no-wrap">
-                        <v-btn v-if="!inProgress(t)" icon small :loading="busy === t.id" @click="del(t)" title="Delete">
+                        <v-btn v-if="!inProgress(t) && t.deletable" icon small :loading="busy === t.id" @click="del(t)" title="Delete">
                             <v-icon small>mdi-trash-can-outline</v-icon>
                         </v-btn>
                     </td>

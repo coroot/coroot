@@ -208,8 +208,23 @@ export default class Api {
         this.del(this.projectPath(`support/tickets/${ticketId}`), cb);
     }
 
-    supportSnapshotUrl(params) {
-        return this.basePath + 'api/' + this.projectPath(`support/snapshot`) + '?' + new URLSearchParams(params).toString();
+    downloadSupportSnapshot(params, cb) {
+        this.axios
+            .get(this.projectPath(`support/snapshot`), { params, responseType: 'blob', timeout: 900000 })
+            .then((response) => {
+                const name = (response.headers['content-disposition'] || '').match(/filename="([^"]+)"/);
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(response.data);
+                a.download = name ? name[1] : 'coroot-snapshot.json.gz';
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+                cb('');
+            })
+            .catch(async (error) => {
+                const data = error.response && error.response.data;
+                const message = data && data.text ? (await data.text()).trim() : '';
+                cb(message || error.message || defaultErrorMessage);
+            });
     }
 
     supportTemplates(appId, cb) {
