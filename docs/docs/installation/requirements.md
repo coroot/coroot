@@ -23,6 +23,7 @@ sidebar_position: 1
    * MicroK8s
    * Docker Swarm
    * Amazon ECS on EC2 (see [Amazon ECS](/installation/ecs))
+ * For CPU, memory, and disk recommendations, see [Sizing](/installation/sizing).
  * Limitations:
    * Coroot doesn't support Docker-in-Docker environments such as MiniKube due to eBPF limitations
    * WSL1 (Windows Subsystem for Linux) is not supported
