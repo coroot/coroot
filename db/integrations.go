@@ -194,6 +194,22 @@ type IntegrationClickhouse struct {
 	TlsCAFile       string          `json:"tls_ca_file"`
 }
 
+type DataSourceType string
+
+const (
+	DataSourcePrometheusClickHouse DataSourceType = "prometheus_clickhouse"
+	DataSourceClickHouse           DataSourceType = "clickhouse"
+	DataSourceRemoteCoroot         DataSourceType = "remote_coroot"
+	DataSourceMemberProjects       DataSourceType = "member_projects"
+)
+
+type RemoteCoroot struct {
+	Url              string              `json:"url"`
+	TlsSkipVerify    bool                `json:"tls_skip_verify"`
+	ApiKey           string              `json:"api_key"`
+	MetricResolution timeseries.Duration `json:"metric_resolution"`
+}
+
 type IntegrationSlack struct {
 	Token          string `json:"token" yaml:"token"`
 	DefaultChannel string `json:"default_channel" yaml:"defaultChannel"`

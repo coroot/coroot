@@ -7,6 +7,7 @@ import (
 	"github.com/coroot/coroot/api/views/cloud"
 	"github.com/coroot/coroot/api/views/overview"
 	"github.com/coroot/coroot/cache"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/utils"
@@ -106,7 +107,7 @@ func (api *Api) WithContext(p *db.Project, cacheStatus *cache.Status, w *model.W
 	}
 	res := DataWithContext{
 		Context: Context{
-			Status:         renderStatus(p, cacheStatus, w, api.globalPrometheus),
+			Status:         renderStatus(p, cacheStatus, w, api.dataSources.Get(p).Info()),
 			Search:         renderSearch(w),
 			Incidents:      renderIncidents(w),
 			Alerts:         alerts,
@@ -151,7 +152,7 @@ func gitOpsStatus(w *model.World, present bool, count func(*model.World) int) *G
 	return &GitOpsStatus{Issues: count(w)}
 }
 
-func renderStatus(p *db.Project, cacheStatus *cache.Status, w *model.World, globalPrometheus *db.IntegrationPrometheus) Status {
+func renderStatus(p *db.Project, cacheStatus *cache.Status, w *model.World, ds datasource.Info) Status {
 	res := Status{
 		Status: model.OK,
 	}
@@ -164,10 +165,9 @@ func renderStatus(p *db.Project, cacheStatus *cache.Status, w *model.World, glob
 
 	res.Prometheus.Status = model.OK
 	res.Prometheus.Message = "ok"
-	promCfg := p.PrometheusConfig(globalPrometheus)
-	refreshInterval := max(promCfg.RefreshInterval, cache.MinRefreshInterval)
+	refreshInterval := max(ds.RefreshInterval, cache.MinRefreshInterval)
 	switch {
-	case promCfg.Url == "" && !promCfg.UseClickHouse && !p.Multicluster():
+	case !ds.Configured:
 		res.Prometheus.Status = model.WARNING
 		res.Prometheus.Message = "Prometheus is not configured."
 		res.Prometheus.Action = "configure"

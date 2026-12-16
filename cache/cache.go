@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coroot/coroot/datasource"
+
 	"github.com/coroot/coroot/cache/chunk"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/timeseries"
@@ -24,8 +26,7 @@ type Cache struct {
 	state     *sql.DB
 	stateLock sync.Mutex
 
-	globalPrometheus *db.IntegrationPrometheus
-	globalClickHouse *db.IntegrationClickhouse
+	dataSources *datasource.Resolver
 
 	updates chan db.ProjectId
 
@@ -33,7 +34,7 @@ type Cache struct {
 	compactedChunks    *prometheus.CounterVec
 }
 
-func NewCache(cfg Config, database *db.DB, globalPrometheus *db.IntegrationPrometheus, globalClickHouse *db.IntegrationClickhouse) (*Cache, error) {
+func NewCache(cfg Config, database *db.DB, dataSources *datasource.Resolver) (*Cache, error) {
 	err := utils.CreateDirectoryIfNotExists(cfg.Path)
 	if err != nil {
 		return nil, err
@@ -53,8 +54,7 @@ func NewCache(cfg Config, database *db.DB, globalPrometheus *db.IntegrationProme
 		db:        database,
 		state:     state.DB(),
 
-		globalPrometheus: globalPrometheus,
-		globalClickHouse: globalClickHouse,
+		dataSources: dataSources,
 
 		updates: make(chan db.ProjectId),
 

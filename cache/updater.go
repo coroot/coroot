@@ -73,7 +73,7 @@ type UpdateTask struct {
 }
 
 func (c *Cache) getPromClient(project *db.Project) (prom.Client, error) {
-	return prom.NewClient(project.PrometheusConfig(c.globalPrometheus), project.ClickHouseConfig(c.globalClickHouse))
+	return c.dataSources.Get(project).Metrics()
 }
 
 func (c *Cache) projectUpdateIteration(project *db.Project, step timeseries.Duration) error {

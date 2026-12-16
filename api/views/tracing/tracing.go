@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/utils"
 	"golang.org/x/exp/maps"
@@ -61,7 +62,7 @@ type Event struct {
 	Attributes map[string]string `json:"attributes"`
 }
 
-func Render(ctx context.Context, ch *clickhouse.Client, app *model.Application, q url.Values, w *model.World) *View {
+func Render(ctx context.Context, ch datasource.Reader, app *model.Application, q url.Values, w *model.World) *View {
 	if ch == nil {
 		return &View{Status: model.WARNING, Message: "Clickhouse integration is not configured"}
 	}

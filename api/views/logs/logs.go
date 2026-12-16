@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/timeseries"
 	"github.com/coroot/coroot/utils"
@@ -70,7 +71,7 @@ type Query struct {
 	Since   string                 `json:"since"`
 }
 
-func Render(ctx context.Context, ch *clickhouse.Client, app *model.Application, query url.Values, w *model.World) *View {
+func Render(ctx context.Context, ch datasource.Reader, app *model.Application, query url.Values, w *model.World) *View {
 	v := &View{
 		Status: model.OK,
 	}
@@ -161,7 +162,7 @@ func Render(ctx context.Context, ch *clickhouse.Client, app *model.Application, 
 	return v
 }
 
-func renderEntries(ctx context.Context, v *View, ch *clickhouse.Client, app *model.Application, w *model.World, q Query, otelService string) {
+func renderEntries(ctx context.Context, v *View, ch datasource.Reader, app *model.Application, w *model.World, q Query, otelService string) {
 	if len(app.Instances) == 0 {
 		return
 	}

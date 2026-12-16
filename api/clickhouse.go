@@ -16,8 +16,7 @@ import (
 )
 
 func (api *Api) ClickhouseConfig(w http.ResponseWriter, r *http.Request, project *db.Project) {
-	cfg := project.ClickHouseConfig(api.globalClickHouse)
-	utils.WriteJson(w, cfg)
+	utils.WriteJson(w, api.dataSources.Get(project).Sink().ClickHouse)
 }
 
 func (api *Api) ClickhouseConnect(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +37,7 @@ func (api *Api) ClickhouseConnect(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "project not found", http.StatusNotFound)
 		return
 	}
-	cfg := project.ClickHouseConfig(api.globalClickHouse)
+	cfg := api.dataSources.Get(project).Sink().ClickHouse
 	if cfg == nil {
 		http.Error(w, "clickhouse is not configured", http.StatusNotFound)
 		return

@@ -2,6 +2,8 @@ package watchers
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -11,20 +13,20 @@ import (
 	pricing "github.com/coroot/coroot/cloud-pricing"
 	"github.com/coroot/coroot/config"
 	"github.com/coroot/coroot/constructor"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/timeseries"
-	"golang.org/x/exp/maps"
 	"k8s.io/klog"
 )
 
-func Start(database *db.DB, mcache *cache.Cache, pricing *pricing.Manager, incidents *Incidents, checkDeployments bool, globalClickHouse *db.IntegrationClickhouse, globalPrometheus *db.IntegrationPrometheus, spaceManagerCfg config.ClickHouseSpaceManager, logPatternEvaluator LogPatternEvaluator, kubernetesEventEvaluator KubernetesEventEvaluator) {
+func Start(database *db.DB, mcache *cache.Cache, pricing *pricing.Manager, incidents *Incidents, checkDeployments bool, dataSources *datasource.Resolver, spaceManagerCfg config.ClickHouseSpaceManager, logPatternEvaluator LogPatternEvaluator, kubernetesEventEvaluator KubernetesEventEvaluator) {
 	var deployments *Deployments
 	if checkDeployments {
 		deployments = NewDeployments(database, pricing)
 	}
 
-	alerts := NewAlerts(database, globalPrometheus, globalClickHouse, logPatternEvaluator, kubernetesEventEvaluator)
-	dataSources := NewDataSources(globalPrometheus, globalClickHouse)
+	alerts := NewAlerts(database, dataSources, logPatternEvaluator, kubernetesEventEvaluator)
+	probes := NewDataSources(dataSources)
 
 	if incidents == nil && deployments == nil && alerts == nil {
 		return
@@ -68,9 +70,9 @@ func Start(database *db.DB, mcache *cache.Cache, pricing *pricing.Manager, incid
 				if err != nil {
 					klog.Errorln(err)
 				} else {
-					dataSources.Probe(projects)
+					probes.Probe(projects)
 					for _, project := range projects {
-						if failures, ok := dataSources.projectFailures(project, projects); ok {
+						if failures, ok := probes.projectFailures(project, projects); ok {
 							alerts.CheckDataSources(project, failures)
 						}
 						if project.Multicluster() {
@@ -93,7 +95,7 @@ func Start(database *db.DB, mcache *cache.Cache, pricing *pricing.Manager, incid
 
 				if time.Since(lastSpaceManagerRun) >= time.Hour {
 					lastSpaceManagerRun = time.Now()
-					runSpaceManagerOnce(spaceManagerCfg, database, globalClickHouse)
+					runSpaceManagerOnce(spaceManagerCfg, database, dataSources)
 				}
 			}
 		}
@@ -215,7 +217,7 @@ func handleProjectUpdate(database *db.DB, cache *cache.Cache, pricing *pricing.M
 	klog.Infof("%s: iteration done in %s", project.Id, time.Since(start).Truncate(time.Millisecond))
 }
 
-func runSpaceManagerOnce(cfg config.ClickHouseSpaceManager, database *db.DB, globalClickHouse *db.IntegrationClickhouse) {
+func runSpaceManagerOnce(cfg config.ClickHouseSpaceManager, database *db.DB, dataSources *datasource.Resolver) {
 	if !cfg.Enabled {
 		klog.Infof("clickhouse space manager disabled")
 		return
@@ -228,7 +230,9 @@ func runSpaceManagerOnce(cfg config.ClickHouseSpaceManager, database *db.DB, glo
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := clickhouse.RunSpaceManagerForProjects(ctx, cfg, maps.Values(projects), globalClickHouse); err != nil {
+	if err := clickhouse.RunSpaceManagerForProjects(ctx, cfg, slices.Collect(maps.Values(projects)), func(p *db.Project) *db.IntegrationClickhouse {
+		return dataSources.Get(p).Sink().ClickHouse
+	}); err != nil {
 		klog.Errorf("clickhouse space manager: failed: %v", err)
 	}
 }

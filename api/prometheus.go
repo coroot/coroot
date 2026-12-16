@@ -4,13 +4,12 @@ import (
 	"net/http"
 
 	"github.com/coroot/coroot/db"
-	"github.com/coroot/coroot/prom"
 	"github.com/gorilla/mux"
 	"k8s.io/klog"
 )
 
 func (api *Api) PrometheusQueryRange(w http.ResponseWriter, r *http.Request, project *db.Project) {
-	c, err := prom.NewClient(project.PrometheusConfig(api.globalPrometheus), project.ClickHouseConfig(api.globalClickHouse))
+	c, err := api.dataSources.Get(project).Metrics()
 	if err != nil {
 		klog.Errorln(err)
 		http.Error(w, "", http.StatusInternalServerError)
@@ -21,7 +20,7 @@ func (api *Api) PrometheusQueryRange(w http.ResponseWriter, r *http.Request, pro
 }
 
 func (api *Api) PrometheusMetricMetadata(w http.ResponseWriter, r *http.Request, project *db.Project) {
-	c, err := prom.NewClient(project.PrometheusConfig(api.globalPrometheus), project.ClickHouseConfig(api.globalClickHouse))
+	c, err := api.dataSources.Get(project).Metrics()
 	if err != nil {
 		klog.Errorln(err)
 		http.Error(w, "", http.StatusInternalServerError)
@@ -32,7 +31,7 @@ func (api *Api) PrometheusMetricMetadata(w http.ResponseWriter, r *http.Request,
 }
 
 func (api *Api) PrometheusSeries(w http.ResponseWriter, r *http.Request, project *db.Project) {
-	c, err := prom.NewClient(project.PrometheusConfig(api.globalPrometheus), project.ClickHouseConfig(api.globalClickHouse))
+	c, err := api.dataSources.Get(project).Metrics()
 	if err != nil {
 		klog.Errorln(err)
 		http.Error(w, "", http.StatusInternalServerError)
@@ -44,7 +43,7 @@ func (api *Api) PrometheusSeries(w http.ResponseWriter, r *http.Request, project
 
 func (api *Api) PrometheusLabelValues(w http.ResponseWriter, r *http.Request, project *db.Project) {
 	vars := mux.Vars(r)
-	c, err := prom.NewClient(project.PrometheusConfig(api.globalPrometheus), project.ClickHouseConfig(api.globalClickHouse))
+	c, err := api.dataSources.Get(project).Metrics()
 	if err != nil {
 		klog.Errorln(err)
 		http.Error(w, "", http.StatusInternalServerError)

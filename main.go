@@ -18,6 +18,7 @@ import (
 	cloud_pricing "github.com/coroot/coroot/cloud-pricing"
 	"github.com/coroot/coroot/collector"
 	"github.com/coroot/coroot/config"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/grpc"
 	"github.com/coroot/coroot/rbac"
@@ -95,8 +96,10 @@ func main() {
 		klog.Exitln(err)
 	}
 
-	globalClickhouse := cfg.GetGlobalClickhouse()
-	globalPrometheus := cfg.GetGlobalPrometheus()
+	dataSources := datasource.NewResolver(database, datasource.Global{
+		Prometheus: cfg.GetGlobalPrometheus(),
+		ClickHouse: cfg.GetGlobalClickhouse(),
+	})
 
 	cacheConfig := cache.Config{
 		Path: path.Join(cfg.DataDir, "cache"),
@@ -105,7 +108,7 @@ func main() {
 			Interval: cfg.Cache.GCInterval,
 		},
 	}
-	promCache, err := cache.NewCache(cacheConfig, database, globalPrometheus, globalClickhouse)
+	promCache, err := cache.NewCache(cacheConfig, database, dataSources)
 	if err != nil {
 		klog.Exitln(err)
 	}
@@ -121,7 +124,7 @@ func main() {
 		ProfilesTTL: cfg.Profiles.TTL,
 		MetricsTTL:  cfg.Metrics.TTL,
 	}
-	coll := collector.New(collConfig, database, promCache, globalClickhouse, globalPrometheus, grpcServer)
+	coll := collector.New(collConfig, database, promCache, dataSources, grpcServer)
 
 	go func() {
 		ch := make(chan os.Signal, 1)
@@ -137,9 +140,9 @@ func main() {
 		klog.Exitln(err)
 	}
 
-	statsCollector := stats.NewCollector(cfg.DisableUsageStatistics, instanceUuid, version, Edition, database, promCache, pricing, globalClickhouse)
+	statsCollector := stats.NewCollector(cfg.DisableUsageStatistics, instanceUuid, version, Edition, database, promCache, pricing, dataSources)
 
-	a := api.NewApi(cfg, promCache, database, coll, statsCollector, pricing, rbac.NewStaticRoleManager(), nil, globalClickhouse, globalPrometheus, deploymentUuid, instanceUuid, nil)
+	a := api.NewApi(cfg, promCache, database, coll, statsCollector, pricing, rbac.NewStaticRoleManager(), nil, dataSources, deploymentUuid, instanceUuid, nil)
 	err = a.AuthInit(cfg.Auth.AnonymousRole, cfg.Auth.BootstrapAdminPassword)
 	if err != nil {
 		klog.Exitln(err)
@@ -147,7 +150,7 @@ func main() {
 
 	incidents := watchers.NewIncidents(database, a.IncidentRCA)
 
-	watchers.Start(database, promCache, pricing, incidents, !cfg.DoNotCheckForDeployments, globalClickhouse, globalPrometheus, cfg.ClickHouseSpaceManager, nil, nil)
+	watchers.Start(database, promCache, pricing, incidents, !cfg.DoNotCheckForDeployments, dataSources, cfg.ClickHouseSpaceManager, nil, nil)
 
 	router := mux.NewRouter()
 	router.Use(statsCollector.MiddleWare)

@@ -14,6 +14,7 @@ import (
 	"github.com/coroot/coroot/api/views/overview"
 	"github.com/coroot/coroot/auditor"
 	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/prom"
@@ -1145,7 +1146,7 @@ func (h *MCPHandler) toolQueryMetrics(ctx context.Context, req mcp.CallToolReque
 		limit = mcpMetricsDefaultLimit
 	}
 
-	client, err := prom.NewClient(project.PrometheusConfig(h.Api.globalPrometheus), project.ClickHouseConfig(h.Api.globalClickHouse))
+	client, err := h.Api.dataSources.Get(project).Metrics()
 
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
@@ -1334,7 +1335,7 @@ func (h *MCPHandler) runTracesQuery(ctx context.Context, req mcp.CallToolRequest
 		klog.Errorln("mcp: traces:", err)
 		return nil, mcp.NewToolResultError("failed to load world")
 	}
-	chs := h.Api.GetClickhouseClients(project)
+	chs := h.Api.dataSources.Readers(project)
 	defer chs.Close()
 	if s := req.GetString("service", ""); s != "" {
 		q.Filters = append(q.Filters, overview.Filter{Field: "ServiceName", Op: "=", Value: s})
@@ -1429,7 +1430,7 @@ func (h *MCPHandler) toolListMetricNames(ctx context.Context, req mcp.CallToolRe
 		limit = mcpMetricsNamesLimit
 	}
 
-	client, err := prom.NewClient(project.PrometheusConfig(h.Api.globalPrometheus), project.ClickHouseConfig(h.Api.globalClickHouse))
+	client, err := h.Api.dataSources.Get(project).Metrics()
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -1548,7 +1549,7 @@ func (h *MCPHandler) toolQueryLogs(ctx context.Context, req mcp.CallToolRequest)
 	if app != nil {
 		clusterId = app.Id.ClusterId
 	}
-	ch, err := h.Api.GetClickhouseClient(project, clusterId)
+	ch, err := h.Api.dataSources.Reader(project, clusterId)
 	if err != nil || ch == nil {
 		return mcp.NewToolResultError("ClickHouse is not configured for this project"), nil
 	}
@@ -1630,7 +1631,7 @@ func (h *MCPHandler) ResolveApp(user *db.User, project *db.Project, world *model
 	return app, nil
 }
 
-func (h *MCPHandler) resolveLogSource(ctx context.Context, ch *clickhouse.Client, world *model.World, app *model.Application, source model.LogSource) (model.LogSource, []string, *mcp.CallToolResult) {
+func (h *MCPHandler) resolveLogSource(ctx context.Context, ch datasource.Reader, world *model.World, app *model.Application, source model.LogSource) (model.LogSource, []string, *mcp.CallToolResult) {
 	if app == nil {
 		if source == "" {
 			source = model.LogSourceAgent

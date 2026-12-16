@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/timeseries"
 	"golang.org/x/exp/maps"
@@ -43,7 +44,7 @@ type Query struct {
 	Instance string            `json:"instance"`
 }
 
-func Render(ctx context.Context, ch *clickhouse.Client, app *model.Application, query url.Values, w *model.World) *View {
+func Render(ctx context.Context, ch datasource.Reader, app *model.Application, query url.Values, w *model.World) *View {
 	if ch == nil {
 		return &View{Status: model.WARNING, Message: "Clickhouse integration is not configured"}
 	}

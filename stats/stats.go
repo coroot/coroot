@@ -17,6 +17,7 @@ import (
 	"github.com/coroot/coroot/cache"
 	cloud_pricing "github.com/coroot/coroot/cloud-pricing"
 	"github.com/coroot/coroot/constructor"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/timeseries"
@@ -167,10 +168,10 @@ type Collector struct {
 
 	heapProfiler *godeltaprof.HeapProfiler
 
-	globalClickHouse *db.IntegrationClickhouse
+	dataSources *datasource.Resolver
 }
 
-func NewCollector(disabled bool, instanceUuid, version string, edition string, db *db.DB, cache *cache.Cache, pricing *cloud_pricing.Manager, globalClickHouse *db.IntegrationClickhouse) *Collector {
+func NewCollector(disabled bool, instanceUuid, version string, edition string, db *db.DB, cache *cache.Cache, pricing *cloud_pricing.Manager, dataSources *datasource.Resolver) *Collector {
 	c := &Collector{
 		db:      db,
 		cache:   cache,
@@ -191,7 +192,7 @@ func NewCollector(disabled bool, instanceUuid, version string, edition string, d
 
 		heapProfiler: godeltaprof.NewHeapProfiler(),
 
-		globalClickHouse: globalClickHouse,
+		dataSources: dataSources,
 
 		disabled: disabled,
 	}
@@ -386,13 +387,15 @@ func (c *Collector) collect() Stats {
 		if p.Multicluster() {
 			continue
 		}
-		if p.Prometheus.Url != "" {
+		ds := c.dataSources.Get(p)
+		info := ds.Info()
+		if info.Configured {
 			stats.Integration.Prometheus = true
 		}
-		if stats.Integration.PrometheusRefreshInterval == 0 || int(p.Prometheus.RefreshInterval) < stats.Integration.PrometheusRefreshInterval {
-			stats.Integration.PrometheusRefreshInterval = int(p.Prometheus.RefreshInterval)
+		if stats.Integration.PrometheusRefreshInterval == 0 || int(info.RefreshInterval) < stats.Integration.PrometheusRefreshInterval {
+			stats.Integration.PrometheusRefreshInterval = int(info.RefreshInterval)
 		}
-		if cfg := p.ClickHouseConfig(c.globalClickHouse); cfg != nil && cfg.Addr != "" {
+		if ds.Sink().ClickHouse != nil {
 			stats.Integration.Clickhouse = true
 			stats.Integration.Tracing = true
 			stats.Integration.Logs = true

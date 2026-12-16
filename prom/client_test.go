@@ -40,7 +40,7 @@ func TestQueryRange(t *testing.T) {
 		Url:           ts.URL,
 		TlsSkipVerify: true,
 	}
-	client, err := NewClient(cfg, nil)
+	client, err := NewClient(cfg)
 	require.NoError(t, err)
 
 	ctx := context.Background()

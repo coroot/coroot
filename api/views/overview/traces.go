@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/timeseries"
 	"github.com/coroot/coroot/utils"
@@ -80,7 +81,7 @@ type Filter struct {
 	Value string `json:"value"`
 }
 
-func RenderTraces(ctx context.Context, chs clickhouse.Clients, w *model.World, query string, ebpfFallback bool) *Traces {
+func RenderTraces(ctx context.Context, chs datasource.Readers, w *model.World, query string, ebpfFallback bool) *Traces {
 	res := &Traces{}
 
 	if chs.Error != nil {
@@ -88,7 +89,7 @@ func RenderTraces(ctx context.Context, chs clickhouse.Clients, w *model.World, q
 		return res
 	}
 
-	if len(chs.Clients) == 0 {
+	if len(chs.Readers) == 0 {
 		res.Message = "no_clickhouse"
 		return res
 	}
@@ -107,7 +108,7 @@ func RenderTraces(ctx context.Context, chs clickhouse.Clients, w *model.World, q
 
 	byLe := map[float32]*timeseries.Aggregate{}
 
-	for _, ch := range chs.Clients {
+	for _, ch := range chs.Readers {
 		if !q.IncludeAux {
 			sq.ExcludePeerAddrs = getMonitoringAndControlPlanePodIps(w, ch.ClusterId())
 		}
@@ -144,7 +145,7 @@ func RenderTraces(ctx context.Context, chs clickhouse.Clients, w *model.World, q
 		res.Heatmap.AddSeries("errors", "errors", errors, "", "err")
 	} else {
 		services := utils.NewStringSet()
-		for _, ch := range chs.Clients {
+		for _, ch := range chs.Readers {
 			svcs, err := ch.GetServicesFromTraces(ctx, w.Ctx.From)
 			if err != nil {
 				klog.Errorln(err)
@@ -191,7 +192,7 @@ func RenderTraces(ctx context.Context, chs clickhouse.Clients, w *model.World, q
 	totalErrors := float32(0)
 	var overallSelectionTraces, overallBaselineTraces []*model.Trace
 
-	for _, ch := range chs.Clients {
+	for _, ch := range chs.Readers {
 		if !q.IncludeAux {
 			sq.ExcludePeerAddrs = getMonitoringAndControlPlanePodIps(w, ch.ClusterId())
 			if sq.Source == model.TraceSourceAgent {

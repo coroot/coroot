@@ -63,14 +63,10 @@ type httpClientConfig struct {
 	Transport     *http.Transport
 }
 
-func NewClient(promConfig *db.IntegrationPrometheus, clickhouseConfig *db.IntegrationClickhouse) (Client, error) {
+func NewClient(promConfig *db.IntegrationPrometheus) (Client, error) {
 	if promConfig == nil {
 		return nil, errors.New("promConfig is nil")
 	}
-	if promConfig.UseClickHouse {
-		return newClickHouse(clickhouseConfig, promConfig.RefreshInterval)
-	}
-
 	cfg := httpClientConfig{
 		Url:           promConfig.Url,
 		BasicAuth:     promConfig.BasicAuth,
