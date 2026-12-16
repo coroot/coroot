@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	ApiKeyHeader = "X-API-Key"
+	ApiKeyHeader = "X-Api-Key" //nolint:gosec
 
 	batchLimit   = 10000
 	batchTimeout = 5 * time.Second
