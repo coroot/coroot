@@ -23,6 +23,7 @@ import (
 	"github.com/coroot/coroot/collector"
 	"github.com/coroot/coroot/config"
 	"github.com/coroot/coroot/constructor"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/notifications"
@@ -45,16 +46,15 @@ const (
 type LoadWorldF func(ctx context.Context, project *db.Project, from, to timeseries.Time) (*model.World, error)
 
 type Api struct {
-	cfg              *config.Config
-	cache            *cache.Cache
-	db               *db.DB
-	collector        *collector.Collector
-	stats            *stats.Collector
-	pricing          *pricing.Manager
-	roles            rbac.RoleManager
-	globalClickHouse *db.IntegrationClickhouse
-	globalPrometheus *db.IntegrationPrometheus
-	licenseMgr       LicenseManager
+	cfg         *config.Config
+	cache       *cache.Cache
+	db          *db.DB
+	collector   *collector.Collector
+	stats       *stats.Collector
+	pricing     *pricing.Manager
+	roles       rbac.RoleManager
+	dataSources *datasource.Resolver
+	licenseMgr  LicenseManager
 
 	authSecret        string
 	authAnonymousRole rbac.RoleName
@@ -66,23 +66,22 @@ type Api struct {
 }
 
 func NewApi(cfg *config.Config, cache *cache.Cache, db *db.DB, collector *collector.Collector, stats *stats.Collector, pricing *pricing.Manager, roles rbac.RoleManager, licenseMgr LicenseManager,
-	globalClickHouse *db.IntegrationClickhouse, globalPrometheus *db.IntegrationPrometheus,
+	dataSources *datasource.Resolver,
 	deploymentUuid, instanceUuid string, loadWorld LoadWorldF) *Api {
 
 	return &Api{
-		cfg:              cfg,
-		cache:            cache,
-		db:               db,
-		collector:        collector,
-		stats:            stats,
-		pricing:          pricing,
-		roles:            roles,
-		globalClickHouse: globalClickHouse,
-		globalPrometheus: globalPrometheus,
-		licenseMgr:       licenseMgr,
-		deploymentUuid:   deploymentUuid,
-		instanceUuid:     instanceUuid,
-		loadWorld:        loadWorld,
+		cfg:            cfg,
+		cache:          cache,
+		db:             db,
+		collector:      collector,
+		stats:          stats,
+		pricing:        pricing,
+		roles:          roles,
+		dataSources:    dataSources,
+		licenseMgr:     licenseMgr,
+		deploymentUuid: deploymentUuid,
+		instanceUuid:   instanceUuid,
+		loadWorld:      loadWorld,
 	}
 }
 
@@ -339,10 +338,9 @@ func (api *Api) Project(w http.ResponseWriter, r *http.Request, u *db.User) {
 				http.Error(w, "", http.StatusInternalServerError)
 				return
 			}
-			prometheusCfg := project.PrometheusConfig(api.globalPrometheus)
 			res.Readonly = project.Settings.Readonly
 			res.Name = project.Name
-			res.RefreshInterval = prometheusCfg.RefreshInterval
+			res.RefreshInterval = api.dataSources.Get(project).Info().RefreshInterval
 			res.MemberProjects = project.Settings.MemberProjects
 			res.AllowPartial = project.Settings.AllowPartial
 			if isAllowed {
@@ -413,7 +411,7 @@ func (api *Api) Project(w http.ResponseWriter, r *http.Request, u *db.User) {
 			http.Error(w, "", http.StatusInternalServerError)
 			return
 		}
-		if isNew && !project.Multicluster() && api.globalClickHouse != nil {
+		if isNew && !project.Multicluster() {
 			err = api.collector.MigrateClickhouseDatabase(r.Context(), project)
 			if err != nil {
 				klog.Errorln("failed to migrate clickhouse database:", err)
@@ -460,7 +458,7 @@ func (api *Api) Status(w http.ResponseWriter, r *http.Request, u *db.User) {
 		http.Error(w, "", http.StatusInternalServerError)
 		return
 	}
-	utils.WriteJson(w, api.WithContext(project, cacheStatus, world, renderStatus(project, cacheStatus, world, api.globalPrometheus)))
+	utils.WriteJson(w, api.WithContext(project, cacheStatus, world, renderStatus(project, cacheStatus, world, api.dataSources.Get(project).Info())))
 }
 
 func (api *Api) Overview(w http.ResponseWriter, r *http.Request, u *db.User) {
@@ -502,9 +500,9 @@ func (api *Api) Overview(w http.ResponseWriter, r *http.Request, u *db.User) {
 		return
 	}
 
-	var chs clickhouse.Clients
+	var chs datasource.Readers
 	if view == "traces" || view == "logs" {
-		chs = api.GetClickhouseClients(project)
+		chs = api.dataSources.Readers(project)
 		defer chs.Close()
 		if chs.Error != nil {
 			klog.Warningln(chs.Error)
@@ -618,48 +616,23 @@ func (api *Api) PanelData(w http.ResponseWriter, r *http.Request, u *db.User) {
 	extraSelectors := map[string]string{}
 
 	var maxRefreshInterval timeseries.Duration
-	if !project.Multicluster() {
-		promConfig := *project.PrometheusConfig(api.globalPrometheus)
-		extraSelectors[project.Name] = promConfig.ExtraSelector
-		promConfig.ExtraSelector = ""
-		promClient, err := prom.NewClient(&promConfig, project.ClickHouseConfig(api.globalClickHouse))
+	ds := api.dataSources.Get(project)
+	sources := ds.Members()
+	if sources == nil {
+		sources = []datasource.DataSource{ds}
+	}
+	for _, s := range sources {
+		name := s.Info().Project
+		promClient, selector, err := datasource.UnscopedMetrics(s)
 		if err != nil {
 			klog.Errorln(err)
 			http.Error(w, "", http.StatusInternalServerError)
 			return
 		}
-		maxRefreshInterval = promConfig.RefreshInterval
 		defer promClient.Close()
-		promClients[project.Name] = promClient
-	} else {
-		projects, err := api.db.GetProjects()
-		if err != nil {
-			klog.Errorln(err)
-			http.Error(w, "", http.StatusInternalServerError)
-			return
-		}
-		for _, mp := range project.Settings.MemberProjects {
-			p := projects[mp]
-			if p == nil {
-				klog.Errorln("project not found:", mp)
-				http.Error(w, "", http.StatusInternalServerError)
-				return
-			}
-			promConfig := *p.PrometheusConfig(api.globalPrometheus)
-			extraSelectors[p.Name] = promConfig.ExtraSelector
-			promConfig.ExtraSelector = ""
-			promClient, err := prom.NewClient(&promConfig, p.ClickHouseConfig(api.globalClickHouse))
-			if err != nil {
-				klog.Errorln(err)
-				http.Error(w, "", http.StatusInternalServerError)
-				return
-			}
-			defer promClient.Close()
-			promClients[p.Name] = promClient
-			if promConfig.RefreshInterval > maxRefreshInterval {
-				maxRefreshInterval = promConfig.RefreshInterval
-			}
-		}
+		promClients[name] = promClient
+		extraSelectors[name] = selector
+		maxRefreshInterval = max(maxRefreshInterval, s.Info().RefreshInterval)
 	}
 
 	q := r.URL.Query()
@@ -984,7 +957,7 @@ func (api *Api) Integration(w http.ResponseWriter, r *http.Request, u *db.User) 
 		}{View: view})
 		return
 	}
-	form := forms.NewIntegrationForm(t, api.globalClickHouse, api.globalPrometheus)
+	form := forms.NewIntegrationForm(t, api.dataSources)
 	if form == nil {
 		klog.Warningln("unknown integration type:", t)
 		http.Error(w, "", http.StatusBadRequest)
@@ -1008,7 +981,7 @@ func (api *Api) Integration(w http.ResponseWriter, r *http.Request, u *db.User) 
 				View: views.AWS(world, project.Settings.Integrations.AWS != nil),
 			})
 		case db.IntegrationTypeClickhouse:
-			cfg := project.ClickHouseConfig(api.globalClickHouse)
+			cfg := api.dataSources.Get(project).Sink().ClickHouse
 			var ci *clickhouse.ClusterInfo
 			if cfg != nil && cfg.Protocol != ch.ProtocolCoroot {
 				var err error
@@ -1073,7 +1046,7 @@ func (api *Api) Integration(w http.ResponseWriter, r *http.Request, u *db.User) 
 		http.Error(w, "", http.StatusInternalServerError)
 		return
 	}
-	if api.globalClickHouse == nil {
+	if api.dataSources.Global().ClickHouse == nil {
 		err = api.collector.UpdateClickhouseClient(r.Context(), project)
 		if err != nil {
 			klog.Errorln("clickhouse error:", err)
@@ -1092,16 +1065,8 @@ func (api *Api) Prom(w http.ResponseWriter, r *http.Request, u *db.User) {
 		http.Error(w, "", http.StatusInternalServerError)
 		return
 	}
-	var c prom.Client
-	if !project.Multicluster() {
-		c, err = prom.NewClient(project.PrometheusConfig(api.globalPrometheus), project.ClickHouseConfig(api.globalClickHouse))
-		if err != nil {
-			klog.Errorln(err)
-			http.Error(w, "", http.StatusInternalServerError)
-			return
-		}
-		defer c.Close()
-	} else {
+	p := project
+	if project.Multicluster() {
 		ds := r.Header.Get("X-Datasource")
 		if ds == "" {
 			klog.Warningln("datasource is not set")
@@ -1114,20 +1079,19 @@ func (api *Api) Prom(w http.ResponseWriter, r *http.Request, u *db.User) {
 			http.Error(w, "", http.StatusInternalServerError)
 			return
 		}
-		p, ok := projects[ds]
-		if !ok {
+		if p = projects[ds]; p == nil {
 			klog.Warningln("project not found:", ds)
 			http.Error(w, "", http.StatusBadRequest)
 			return
 		}
-		c, err = prom.NewClient(p.PrometheusConfig(api.globalPrometheus), p.ClickHouseConfig(api.globalClickHouse))
-		if err != nil {
-			klog.Errorln(err)
-			http.Error(w, "", http.StatusInternalServerError)
-			return
-		}
-		defer c.Close()
 	}
+	c, err := api.dataSources.Get(p).Metrics()
+	if err != nil {
+		klog.Errorln(err)
+		http.Error(w, "", http.StatusInternalServerError)
+		return
+	}
+	defer c.Close()
 
 	rest := vars["rest"]
 
@@ -1407,7 +1371,7 @@ func (api *Api) Alert(w http.ResponseWriter, r *http.Request, u *db.User) {
 		}
 		auditor.Audit(world, project, app, nil)
 	}
-	chs := api.GetClickhouseClients(project)
+	chs := api.dataSources.Readers(project)
 	defer chs.Close()
 	utils.WriteJson(w, api.WithContext(project, cacheStatus, world, views.Alert(world, a, app, rules, notifications[alertId], chs)))
 }
@@ -2125,13 +2089,15 @@ func (api *Api) Profiling(w http.ResponseWriter, r *http.Request, u *db.User) {
 		http.Error(w, "Application not found", http.StatusNotFound)
 		return
 	}
-	var ch *clickhouse.Client
-	if ch, err = api.GetClickhouseClient(project, app.Id.ClusterId); err != nil {
+	var ch datasource.Reader
+	if ch, err = api.dataSources.Reader(project, app.Id.ClusterId); err != nil {
 		klog.Warningln(err)
 		http.Error(w, "ClickHouse is not available", http.StatusInternalServerError)
 		return
 	}
-	defer ch.Close()
+	if ch != nil {
+		defer ch.Close() //nolint:errcheck
+	}
 	q := r.URL.Query()
 	utils.WriteJson(w, api.WithContext(project, cacheStatus, world, views.Profiling(r.Context(), ch, app, q, world)))
 }
@@ -2197,13 +2163,15 @@ func (api *Api) Tracing(w http.ResponseWriter, r *http.Request, u *db.User) {
 		return
 	}
 	q := r.URL.Query()
-	var ch *clickhouse.Client
-	if ch, err = api.GetClickhouseClient(project, app.Id.ClusterId); err != nil {
+	var ch datasource.Reader
+	if ch, err = api.dataSources.Reader(project, app.Id.ClusterId); err != nil {
 		klog.Warningln(err)
 		http.Error(w, "ClickHouse is not available", http.StatusInternalServerError)
 		return
 	}
-	defer ch.Close()
+	if ch != nil {
+		defer ch.Close() //nolint:errcheck
+	}
 	utils.WriteJson(w, api.WithContext(project, cacheStatus, world, views.Tracing(r.Context(), ch, app, q, world)))
 }
 
@@ -2267,11 +2235,13 @@ func (api *Api) Logs(w http.ResponseWriter, r *http.Request, u *db.User) {
 		http.Error(w, "Application not found", http.StatusNotFound)
 		return
 	}
-	ch, chErr := api.GetClickhouseClient(project, app.Id.ClusterId)
+	ch, chErr := api.dataSources.Reader(project, app.Id.ClusterId)
 	if chErr != nil {
 		klog.Warningln(chErr)
 	}
-	defer ch.Close()
+	if ch != nil {
+		defer ch.Close() //nolint:errcheck
+	}
 	q := r.URL.Query()
 	res := views.Logs(r.Context(), ch, app, q, world)
 	if chErr != nil {
@@ -2592,37 +2562,12 @@ func maxDuration(d1, d2 timeseries.Duration) timeseries.Duration {
 	return d2
 }
 
-func (api *Api) GetClickhouseClients(project *db.Project) clickhouse.Clients {
-	return clickhouse.GetClients(api.db, project, api.globalClickHouse)
-}
-
-func (api *Api) GetClickhouseClient(project *db.Project, memberProjectId string) (*clickhouse.Client, error) {
-	p := project
-	if project.Multicluster() {
-		if memberProjectId == "" {
-			return nil, errors.New("invalid member project id")
-		}
-		var err error
-		if p, err = api.db.GetProject(db.ProjectId(memberProjectId)); err != nil {
-			return nil, err
-		}
-	}
-	chs := api.GetClickhouseClients(p)
-	if chs.Error != nil {
-		return nil, chs.Error
-	}
-	if len(chs.Clients) == 0 {
-		return nil, nil
-	}
-	return chs.Clients[0], nil
-}
-
 func loadDbChangeEvents(ctx context.Context, api *Api, project *db.Project, app *model.Application, world *model.World) {
 	if !app.IsDatabase() {
 		return
 	}
 
-	ch, err := api.GetClickhouseClient(project, app.Id.ClusterId)
+	ch, err := api.dataSources.Reader(project, app.Id.ClusterId)
 	if err != nil {
 		klog.Warningln(err)
 		return

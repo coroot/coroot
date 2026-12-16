@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/coroot/coroot/model"
@@ -39,6 +38,7 @@ type ProjectSettings struct {
 	CustomCloudPricing          *CustomCloudPricing                                        `json:"custom_cloud_pricing"`
 	MemberProjects              []string                                                   `json:"member_projects"`
 	AllowPartial                bool                                                       `json:"allow_partial,omitempty"`
+	RemoteCoroot                *RemoteCoroot                                              `json:"remote_coroot,omitempty"`
 }
 
 type ApiKey struct {
@@ -123,33 +123,6 @@ func (p *Project) GetCustomApplicationName(instance string) string {
 		}
 	}
 	return ""
-}
-
-func (p *Project) PrometheusConfig(globalPrometheus *IntegrationPrometheus) *IntegrationPrometheus {
-	if p.Prometheus.Url != "" {
-		return &p.Prometheus
-	}
-	if globalPrometheus != nil {
-		gp := *globalPrometheus
-		if !gp.UseClickHouse {
-			gp.ExtraSelector = fmt.Sprintf(`{coroot_project_id="%s"}`, p.Id)
-			gp.ExtraLabels = map[string]string{"coroot_project_id": string(p.Id)}
-		}
-		return &gp
-	}
-	return &p.Prometheus
-}
-
-func (p *Project) ClickHouseConfig(globalClickHouse *IntegrationClickhouse) *IntegrationClickhouse {
-	if p.Settings.Integrations.Clickhouse != nil {
-		return p.Settings.Integrations.Clickhouse
-	}
-	if globalClickHouse != nil {
-		gc := *globalClickHouse
-		gc.Database = "coroot_" + string(p.Id)
-		return &gc
-	}
-	return p.Settings.Integrations.Clickhouse
 }
 
 func (db *DB) GetProjects() (map[string]*Project, error) {

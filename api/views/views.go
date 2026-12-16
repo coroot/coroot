@@ -17,13 +17,13 @@ import (
 	"github.com/coroot/coroot/api/views/roles"
 	"github.com/coroot/coroot/api/views/tracing"
 	"github.com/coroot/coroot/api/views/users"
-	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/rbac"
 )
 
-func Overview(ctx context.Context, chs clickhouse.Clients, p *db.Project, w *model.World, view, query string) *overview.Overview {
+func Overview(ctx context.Context, chs datasource.Readers, p *db.Project, w *model.World, view, query string) *overview.Overview {
 	return overview.Render(ctx, chs, p, w, view, query)
 }
 
@@ -39,7 +39,7 @@ func Incidents(w *model.World, incidents []*model.ApplicationIncident) []inciden
 	return incident.RenderList(w, incidents)
 }
 
-func Alert(w *model.World, a *model.Alert, app *model.Application, rules []*model.AlertingRule, notifications []db.AlertNotification, chs clickhouse.Clients) alert.Alert {
+func Alert(w *model.World, a *model.Alert, app *model.Application, rules []*model.AlertingRule, notifications []db.AlertNotification, chs datasource.Readers) alert.Alert {
 	return alert.Render(w, a, app, rules, notifications, chs)
 }
 
@@ -47,15 +47,15 @@ func Alerts(w *model.World, result *db.AlertsResult, rules []*model.AlertingRule
 	return alert.RenderList(w, result, rules, notifications)
 }
 
-func Profiling(ctx context.Context, ch *clickhouse.Client, app *model.Application, q url.Values, w *model.World) *profiling.View {
+func Profiling(ctx context.Context, ch datasource.Reader, app *model.Application, q url.Values, w *model.World) *profiling.View {
 	return profiling.Render(ctx, ch, app, q, w)
 }
 
-func Tracing(ctx context.Context, ch *clickhouse.Client, app *model.Application, q url.Values, w *model.World) *tracing.View {
+func Tracing(ctx context.Context, ch datasource.Reader, app *model.Application, q url.Values, w *model.World) *tracing.View {
 	return tracing.Render(ctx, ch, app, q, w)
 }
 
-func Logs(ctx context.Context, ch *clickhouse.Client, app *model.Application, q url.Values, w *model.World) *logs.View {
+func Logs(ctx context.Context, ch datasource.Reader, app *model.Application, q url.Values, w *model.World) *logs.View {
 	return logs.Render(ctx, ch, app, q, w)
 }
 

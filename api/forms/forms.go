@@ -14,6 +14,7 @@ import (
 
 	"github.com/coroot/coroot/clickhouse"
 	"github.com/coroot/coroot/config"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/notifications"
@@ -354,12 +355,12 @@ type IntegrationForm interface {
 	Test(ctx context.Context, project *db.Project) error
 }
 
-func NewIntegrationForm(t db.IntegrationType, globalClickHouse *db.IntegrationClickhouse, globalPrometheus *db.IntegrationPrometheus) IntegrationForm {
+func NewIntegrationForm(t db.IntegrationType, dataSources *datasource.Resolver) IntegrationForm {
 	switch t {
 	case db.IntegrationTypePrometheus:
-		return &IntegrationFormPrometheus{global: globalPrometheus, globalClickHouse: globalClickHouse}
+		return &IntegrationFormPrometheus{dataSources: dataSources}
 	case db.IntegrationTypeClickhouse:
-		return &IntegrationFormClickhouse{global: globalClickHouse}
+		return &IntegrationFormClickhouse{dataSources: dataSources}
 	case db.IntegrationTypeAWS:
 		return &IntegrationFormAWS{}
 	case db.IntegrationTypeSlack:
@@ -380,8 +381,7 @@ func NewIntegrationForm(t db.IntegrationType, globalClickHouse *db.IntegrationCl
 
 type IntegrationFormPrometheus struct {
 	db.IntegrationPrometheus
-	global           *db.IntegrationPrometheus
-	globalClickHouse *db.IntegrationClickhouse
+	dataSources *datasource.Resolver
 }
 
 func (f *IntegrationFormPrometheus) Valid() bool {
@@ -407,7 +407,7 @@ func (f *IntegrationFormPrometheus) Valid() bool {
 }
 
 func (f *IntegrationFormPrometheus) Get(project *db.Project, masked bool) {
-	cfg := project.PrometheusConfig(f.global)
+	cfg := f.dataSources.PrometheusConfig(project)
 	f.IntegrationPrometheus = *cfg
 	if cfg.Url == "" {
 		return
@@ -432,7 +432,7 @@ func (f *IntegrationFormPrometheus) Get(project *db.Project, masked bool) {
 }
 
 func (f *IntegrationFormPrometheus) Update(ctx context.Context, project *db.Project, remove bool) error {
-	if f.global != nil {
+	if f.dataSources.Global().Prometheus != nil {
 		return errors.New("global Prometheus configuration is used and cannot be changed")
 	}
 	if err := f.Test(ctx, project); err != nil {
@@ -443,7 +443,13 @@ func (f *IntegrationFormPrometheus) Update(ctx context.Context, project *db.Proj
 }
 
 func (f *IntegrationFormPrometheus) Test(ctx context.Context, project *db.Project) error {
-	client, err := prom.NewClient(&f.IntegrationPrometheus, project.ClickHouseConfig(f.globalClickHouse))
+	var client prom.Client
+	var err error
+	if f.UseClickHouse {
+		client, err = prom.NewClickHouseClient(f.dataSources.ClickHouseConfig(project), f.RefreshInterval)
+	} else {
+		client, err = prom.NewClient(&f.IntegrationPrometheus)
+	}
 	if err != nil {
 		return err
 	}
@@ -456,7 +462,7 @@ func (f *IntegrationFormPrometheus) Test(ctx context.Context, project *db.Projec
 
 type IntegrationFormClickhouse struct {
 	db.IntegrationClickhouse
-	global *db.IntegrationClickhouse
+	dataSources *datasource.Resolver
 }
 
 func (f *IntegrationFormClickhouse) Valid() bool {
@@ -467,8 +473,7 @@ func (f *IntegrationFormClickhouse) Valid() bool {
 }
 
 func (f *IntegrationFormClickhouse) Get(project *db.Project, masked bool) {
-	cfg := project.ClickHouseConfig(f.global)
-	if cfg != nil {
+	if cfg := f.dataSources.ClickHouseConfig(project); cfg != nil {
 		f.IntegrationClickhouse = *cfg
 	}
 	if f.Protocol == "" {
@@ -488,7 +493,7 @@ func (f *IntegrationFormClickhouse) Get(project *db.Project, masked bool) {
 }
 
 func (f *IntegrationFormClickhouse) Update(ctx context.Context, project *db.Project, remove bool) error {
-	if f.global != nil {
+	if f.dataSources.Global().ClickHouse != nil {
 		return errors.New("global ClickHouse configuration is used and cannot be changed")
 	}
 	cfg := &f.IntegrationClickhouse

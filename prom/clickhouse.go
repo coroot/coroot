@@ -34,7 +34,7 @@ type ClickHouse struct {
 	step   timeseries.Duration
 }
 
-func newClickHouse(cfg *db.IntegrationClickhouse, step timeseries.Duration) (*ClickHouse, error) {
+func NewClickHouseClient(cfg *db.IntegrationClickhouse, step timeseries.Duration) (*ClickHouse, error) {
 	if cfg == nil {
 		return nil, errors.New("clickhouse config is required")
 	}

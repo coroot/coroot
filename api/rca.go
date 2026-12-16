@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/coroot/coroot/clickhouse"
 	"github.com/coroot/coroot/cloud"
 	"github.com/coroot/coroot/constructor"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/timeseries"
@@ -125,8 +125,8 @@ func (api *Api) RCA(w http.ResponseWriter, r *http.Request, u *db.User) {
 		return
 	}
 
-	var ch *clickhouse.Client
-	if ch, err = api.GetClickhouseClient(project, ""); err != nil {
+	var ch datasource.Reader
+	if ch, err = api.dataSources.Reader(project, ""); err != nil {
 		klog.Errorln(err)
 	}
 	if ch != nil {
@@ -236,8 +236,8 @@ func (api *Api) IncidentRCA(ctx context.Context, project *db.Project, world *mod
 		return
 	}
 
-	var ch *clickhouse.Client
-	if ch, err = api.GetClickhouseClient(project, ""); err != nil {
+	var ch datasource.Reader
+	if ch, err = api.dataSources.Reader(project, ""); err != nil {
 		klog.Errorln(err)
 	}
 	if ch != nil {

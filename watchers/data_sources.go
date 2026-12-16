@@ -6,10 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
-	"github.com/coroot/coroot/prom"
 	"github.com/coroot/coroot/timeseries"
 	"github.com/coroot/coroot/utils"
 	"k8s.io/klog"
@@ -28,16 +27,15 @@ type dataSourceFailure struct {
 }
 
 type DataSources struct {
-	globalPrometheus *db.IntegrationPrometheus
-	globalClickHouse *db.IntegrationClickhouse
+	dataSources *datasource.Resolver
 
 	lock     sync.Mutex
 	probing  bool
 	failures map[db.ProjectId][]dataSourceFailure
 }
 
-func NewDataSources(globalPrometheus *db.IntegrationPrometheus, globalClickHouse *db.IntegrationClickhouse) *DataSources {
-	return &DataSources{globalPrometheus: globalPrometheus, globalClickHouse: globalClickHouse}
+func NewDataSources(dataSources *datasource.Resolver) *DataSources {
+	return &DataSources{dataSources: dataSources}
 }
 
 func (ds *DataSources) Probe(projects map[string]*db.Project) {
@@ -85,25 +83,14 @@ func (ds *DataSources) probe(p *db.Project) []dataSourceFailure {
 	ctx, cancel := context.WithTimeout(context.Background(), dataSourceProbeTimeout)
 	defer cancel()
 	var res []dataSourceFailure
-	if cfg := p.PrometheusConfig(ds.globalPrometheus); cfg.Url != "" || cfg.UseClickHouse {
-		c, err := prom.NewClient(cfg, p.ClickHouseConfig(ds.globalClickHouse))
-		if err == nil {
-			err = c.Ping(ctx)
-			c.Close()
-		}
-		if err != nil {
-			res = append(res, dataSourceFailure{project: p.Name, source: "Prometheus", err: err.Error()})
-		}
+	d := ds.dataSources.Get(p)
+	metricsErr, readerErr := datasource.Ping(ctx, d)
+	metricsName, readerName := datasource.SourceNames(d)
+	if metricsErr != nil {
+		res = append(res, dataSourceFailure{project: p.Name, source: metricsName, err: metricsErr.Error()})
 	}
-	if cfg := p.ClickHouseConfig(ds.globalClickHouse); cfg != nil {
-		c, err := clickhouse.NewClient(cfg, p)
-		if err == nil {
-			err = c.Ping(ctx)
-			_ = c.Close()
-		}
-		if err != nil {
-			res = append(res, dataSourceFailure{project: p.Name, source: "ClickHouse", err: err.Error()})
-		}
+	if readerErr != nil {
+		res = append(res, dataSourceFailure{project: p.Name, source: readerName, err: readerErr.Error()})
 	}
 	return res
 }

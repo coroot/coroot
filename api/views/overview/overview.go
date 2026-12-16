@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 )
@@ -23,7 +23,7 @@ type Overview struct {
 	Categories   []model.ApplicationCategory `json:"categories"`
 }
 
-func Render(ctx context.Context, chs clickhouse.Clients, project *db.Project, w *model.World, view, query string) *Overview {
+func Render(ctx context.Context, chs datasource.Readers, project *db.Project, w *model.World, view, query string) *Overview {
 	v := &Overview{}
 	for name := range project.Settings.ApplicationCategorySettings {
 		if !name.Default() {

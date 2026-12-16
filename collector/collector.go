@@ -12,6 +12,7 @@ import (
 	"github.com/coroot/coroot/cache"
 	"github.com/coroot/coroot/ch"
 	"github.com/coroot/coroot/config"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/grpc"
 	"golang.org/x/exp/maps"
@@ -19,7 +20,7 @@ import (
 )
 
 const (
-	ApiKeyHeader = "X-Api-Key" //nolint:gosec
+	ApiKeyHeader = datasource.ApiKeyHeader
 
 	batchLimit   = 10000
 	batchTimeout = 5 * time.Second
@@ -31,11 +32,10 @@ var (
 )
 
 type Collector struct {
-	cfg              config.CollectorConfig
-	db               *db.DB
-	cache            *cache.Cache
-	globalClickHouse *db.IntegrationClickhouse
-	globalPrometheus *db.IntegrationPrometheus
+	cfg         config.CollectorConfig
+	db          *db.DB
+	cache       *cache.Cache
+	dataSources *datasource.Resolver
 
 	projects     map[db.ProjectId]*db.Project
 	projectsLock sync.RWMutex
@@ -56,13 +56,12 @@ type Collector struct {
 	metricsBatchesLock sync.Mutex
 }
 
-func New(cfg config.CollectorConfig, database *db.DB, cache *cache.Cache, globalClickHouse *db.IntegrationClickhouse, globalPrometheus *db.IntegrationPrometheus, grpcServer *grpc.Server) *Collector {
+func New(cfg config.CollectorConfig, database *db.DB, cache *cache.Cache, dataSources *datasource.Resolver, grpcServer *grpc.Server) *Collector {
 	c := &Collector{
 		cfg:               cfg,
 		db:                database,
 		cache:             cache,
-		globalClickHouse:  globalClickHouse,
-		globalPrometheus:  globalPrometheus,
+		dataSources:       dataSources,
 		migrationDone:     map[db.ProjectId]bool{},
 		clickhouseClients: map[db.ProjectId]*ch.LowLevelClient{},
 		traceBatches:      map[db.ProjectId]*TracesBatch{},
@@ -173,9 +172,6 @@ func (c *Collector) Close() {
 }
 
 func (c *Collector) MigrateClickhouseDatabase(ctx context.Context, project *db.Project) error {
-	if c.globalClickHouse == nil {
-		return nil
-	}
 	c.updateProjects()
 	return c.migrateProject(ctx, project)
 }
@@ -202,7 +198,7 @@ func (c *Collector) getClickhouseClient(project *db.Project) (*ch.LowLevelClient
 		return client, nil
 	}
 
-	cfg := project.ClickHouseConfig(c.globalClickHouse)
+	cfg := c.dataSources.Get(project).Sink().ClickHouse
 	if cfg == nil {
 		return nil, ErrClickhouseNotConfigured
 	}

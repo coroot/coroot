@@ -3,11 +3,9 @@ package collector
 import (
 	"bufio"
 	"bytes"
-	"crypto/tls"
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
 	"sort"
 	"sync"
 	"time"
@@ -18,16 +16,6 @@ import (
 	"github.com/golang/snappy"
 	"google.golang.org/protobuf/encoding/protowire"
 	"k8s.io/klog"
-)
-
-var (
-	secureClient = &http.Client{Transport: &http.Transport{
-		TLSHandshakeTimeout: 10 * time.Second,
-	}}
-	insecureClient = &http.Client{Transport: &http.Transport{
-		TLSHandshakeTimeout: 10 * time.Second,
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
-	}}
 )
 
 type metricsBuffers struct {
@@ -106,7 +94,7 @@ func (c *Collector) Metrics(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "", http.StatusInternalServerError)
 		return
 	}
-	cfg := project.PrometheusConfig(c.globalPrometheus)
+	sink := c.dataSources.Get(project).Sink()
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -114,7 +102,7 @@ func (c *Collector) Metrics(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "", http.StatusBadRequest)
 		return
 	}
-	if cfg.UseClickHouse {
+	if sink.MetricsInClickHouse {
 		rows := getMetricRows()
 		defer putMetricRows(rows)
 		if err = unmarshalMetricsRequest(r, body, rows); err != nil {
@@ -125,58 +113,17 @@ func (c *Collector) Metrics(w http.ResponseWriter, r *http.Request) {
 		c.getMetricsBatch(project).add(rows)
 		return
 	}
-
-	var u *url.URL
-	if cfg.RemoteWriteUrl == "" {
-		u, err = url.Parse(cfg.Url)
-		if err != nil {
-			klog.Errorln(err)
-			http.Error(w, "", http.StatusInternalServerError)
-			return
-		}
-		u = u.JoinPath("/api/v1/write")
-	} else {
-		u, err = url.Parse(cfg.RemoteWriteUrl)
-		if err != nil {
-			klog.Errorln(err)
-			http.Error(w, "", http.StatusInternalServerError)
-			return
-		}
+	if sink.RemoteWrite == nil {
+		http.Error(w, "metrics storage is not configured", http.StatusNotFound)
+		return
 	}
-
-	if cfg.BasicAuth != nil {
-		u.User = url.UserPassword(cfg.BasicAuth.User, cfg.BasicAuth.Password)
-	}
-	body, err = addLabelsIfNeeded(r, body, cfg.ExtraLabels)
+	body, err = addLabelsIfNeeded(r, body, sink.RemoteWrite.ExtraLabels)
 	if err != nil {
 		klog.Errorln(err)
 		http.Error(w, "", http.StatusBadRequest)
 		return
 	}
-
-	req, err := http.NewRequestWithContext(r.Context(), r.Method, u.String(), bytes.NewReader(body))
-	if err != nil {
-		klog.Errorln(err)
-		http.Error(w, "", http.StatusInternalServerError)
-		return
-	}
-
-	for _, h := range cfg.CustomHeaders {
-		req.Header.Add(h.Key, h.Value)
-	}
-	for k, vs := range r.Header {
-		if k == ApiKeyHeader {
-			continue
-		}
-		for _, v := range vs {
-			req.Header.Add(k, v)
-		}
-	}
-	httpClient := secureClient
-	if cfg.TlsSkipVerify {
-		httpClient = insecureClient
-	}
-	res, err := httpClient.Do(req)
+	res, err := sink.RemoteWrite.Post(r.Context(), "", "", r.Header, bytes.NewReader(body))
 	if err != nil {
 		klog.Errorln(err)
 		http.Error(w, "", http.StatusInternalServerError)
@@ -192,12 +139,12 @@ func (c *Collector) Metrics(w http.ResponseWriter, r *http.Request) {
 		if scanner.Scan() {
 			line = scanner.Text()
 		}
-		klog.Errorf("failed to write: got %d (%s) from prometheus, responding to the agent with 200 (to prevent retry)", res.StatusCode, line)
+		klog.Errorf("failed to write: got %d (%s) from the metrics storage, responding to the agent with 200 (to prevent retry)", res.StatusCode, line)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 	if res.StatusCode > 400 {
-		klog.Errorf("failed to write: got %d from prometheus", res.StatusCode)
+		klog.Errorf("failed to write: got %d from the metrics storage", res.StatusCode)
 	}
 	for k, vs := range res.Header {
 		for _, v := range vs {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/notifications"
@@ -56,11 +57,10 @@ type Alerts struct {
 	initializedProjects      map[string]bool
 	logPatternEvaluator      LogPatternEvaluator
 	kubernetesEventEvaluator KubernetesEventEvaluator
-	globalPrometheus         *db.IntegrationPrometheus
-	globalClickHouse         *db.IntegrationClickhouse
+	dataSources              *datasource.Resolver
 }
 
-func NewAlerts(database *db.DB, globalPrometheus *db.IntegrationPrometheus, globalClickHouse *db.IntegrationClickhouse, logPatternEvaluator LogPatternEvaluator, kubernetesEventEvaluator KubernetesEventEvaluator) *Alerts {
+func NewAlerts(database *db.DB, dataSources *datasource.Resolver, logPatternEvaluator LogPatternEvaluator, kubernetesEventEvaluator KubernetesEventEvaluator) *Alerts {
 	return &Alerts{
 		db:                       database,
 		notifier:                 notifications.NewAlertNotifier(database),
@@ -68,8 +68,7 @@ func NewAlerts(database *db.DB, globalPrometheus *db.IntegrationPrometheus, glob
 		initializedProjects:      make(map[string]bool),
 		logPatternEvaluator:      logPatternEvaluator,
 		kubernetesEventEvaluator: kubernetesEventEvaluator,
-		globalPrometheus:         globalPrometheus,
-		globalClickHouse:         globalClickHouse,
+		dataSources:              dataSources,
 	}
 }
 
@@ -426,25 +425,23 @@ func (w *Alerts) evaluateLogPatternAlerts(project *db.Project, rule *model.Alert
 }
 
 func (w *Alerts) evaluatePromQLAlerts(project *db.Project, rule *model.AlertingRule, from, to timeseries.Time, step timeseries.Duration, now timeseries.Time) {
-	promConfig := *project.PrometheusConfig(w.globalPrometheus)
-	expression := rule.Source.PromQL.Expression
-	if rule.Source.PromQL.Scope == "project" {
-		var err error
-		if expression, err = prom.AddExtraSelector(expression, promConfig.ExtraSelector); err != nil {
-			klog.Errorf("failed to evaluate PromQL rule %s: %v", rule.Id, err)
-			return
-		}
-	}
-	promConfig.ExtraSelector = ""
-	if step <= 0 {
-		step = promConfig.RefreshInterval
-	}
-	client, err := prom.NewClient(&promConfig, project.ClickHouseConfig(w.globalClickHouse))
+	ds := w.dataSources.Get(project)
+	client, selector, err := datasource.UnscopedMetrics(ds)
 	if err != nil {
 		klog.Errorf("failed to create prom client for PromQL rule %s: %v", rule.Id, err)
 		return
 	}
 	defer client.Close()
+	expression := rule.Source.PromQL.Expression
+	if rule.Source.PromQL.Scope == "project" {
+		if expression, err = prom.AddExtraSelector(expression, selector); err != nil {
+			klog.Errorf("failed to evaluate PromQL rule %s: %v", rule.Id, err)
+			return
+		}
+	}
+	if step <= 0 {
+		step = ds.Info().RefreshInterval
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -595,7 +592,7 @@ func (w *Alerts) evaluateKubernetesEventsAlerts(project *db.Project, rule *model
 		maxAlertsPerApp = 20
 	}
 
-	chClients := clickhouse.GetClients(w.db, project, w.globalClickHouse)
+	chClients := w.dataSources.Readers(project)
 	if chClients.Error != nil {
 		klog.Errorf("failed to get clickhouse clients for k8s events rule %s: %v", rule.Id, chClients.Error)
 		return
@@ -606,7 +603,7 @@ func (w *Alerts) evaluateKubernetesEventsAlerts(project *db.Project, rule *model
 	defer cancel()
 
 	var events []*model.LogEntry
-	for _, chClient := range chClients.Clients {
+	for _, chClient := range chClients.Readers {
 		evts, err := chClient.GetKubernetesEvents(ctx, from, to, 10000, clickhouse.LogFilter{Name: "Severity", Op: "!=", Value: "normal"})
 		if err != nil {
 			klog.Errorf("failed to get k8s events for rule %s: %v", rule.Id, err)

@@ -175,7 +175,7 @@ func (sm *SpaceManager) getPartitionsFromDiskOnServer(ctx context.Context, clien
 	return partitions, rows.Err()
 }
 
-func RunSpaceManagerForProjects(ctx context.Context, cfg config.ClickHouseSpaceManager, projects []*db.Project, globalClickHouse *db.IntegrationClickhouse) error {
+func RunSpaceManagerForProjects(ctx context.Context, cfg config.ClickHouseSpaceManager, projects []*db.Project, clickHouseConfig func(*db.Project) *db.IntegrationClickhouse) error {
 	type clusterInfo struct {
 		config    *db.IntegrationClickhouse
 		databases map[string]bool
@@ -184,10 +184,7 @@ func RunSpaceManagerForProjects(ctx context.Context, cfg config.ClickHouseSpaceM
 	clusters := map[string]*clusterInfo{}
 
 	for _, project := range projects {
-		if project.Multicluster() {
-			continue
-		}
-		cfg := project.ClickHouseConfig(globalClickHouse)
+		cfg := clickHouseConfig(project)
 		if cfg == nil {
 			continue
 		}

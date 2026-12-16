@@ -3,14 +3,12 @@ package config
 import (
 	"errors"
 	"fmt"
-	"net"
 	"net/url"
 	"time"
 
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/timeseries"
-	"github.com/coroot/coroot/utils"
 )
 
 type RemoteCoroot struct {
@@ -31,40 +29,6 @@ func (rc *RemoteCoroot) Validate() error {
 		return errors.New("metric_resolution too short")
 	}
 	return nil
-}
-
-func (rc *RemoteCoroot) ClickHouseConfig() *db.IntegrationClickhouse {
-	u, _ := url.Parse(rc.Url)
-	host, port, _ := net.SplitHostPort(u.Host)
-	if host == "" {
-		host = u.Host
-	}
-	if port == "" {
-		if u.Scheme == "https" {
-			port = "443"
-		} else {
-			port = "80"
-		}
-	}
-	return &db.IntegrationClickhouse{
-		Global:        true,
-		Protocol:      "coroot",
-		Addr:          net.JoinHostPort(host, port),
-		Auth:          utils.BasicAuth{User: "default", Password: rc.ApiKey},
-		Database:      "default",
-		TlsEnable:     u.Scheme == "https",
-		TlsSkipVerify: rc.TlsSkipVerify,
-	}
-}
-
-func (rc *RemoteCoroot) PrometheusConfig() *db.IntegrationPrometheus {
-	return &db.IntegrationPrometheus{
-		Global:          true,
-		Url:             rc.Url,
-		RefreshInterval: timeseries.DurationFromStandard(rc.MetricResolution),
-		TlsSkipVerify:   rc.TlsSkipVerify,
-		CustomHeaders:   []utils.Header{{Key: "X-API-Key", Value: rc.ApiKey}},
-	}
 }
 
 type AlertingRule struct {

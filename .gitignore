@@ -1,6 +1,7 @@
 /.idea/
 /static/
 /data*
+!/datasource/
 /tmp
 /.gocache/*
 /config.yaml

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/timeseries"
@@ -45,7 +46,7 @@ type Alert struct {
 	LogPatternHash     string                `json:"log_pattern_hash,omitempty"`
 }
 
-func Render(w *model.World, a *model.Alert, app *model.Application, rules []*model.AlertingRule, notifications []db.AlertNotification, chs clickhouse.Clients) Alert {
+func Render(w *model.World, a *model.Alert, app *model.Application, rules []*model.AlertingRule, notifications []db.AlertNotification, chs datasource.Readers) Alert {
 	rulesMap := make(map[string]string)
 	var matchedRule *model.AlertingRule
 	for _, r := range rules {
@@ -102,7 +103,7 @@ func logPatternWidgets(app *model.Application, w *model.World, a *model.Alert, r
 	return nil, ""
 }
 
-func kubernetesEventsWidgets(w *model.World, a *model.Alert, chs clickhouse.Clients) []*model.Widget {
+func kubernetesEventsWidgets(w *model.World, a *model.Alert, chs datasource.Readers) []*model.Widget {
 	var filters []clickhouse.LogFilter
 	for _, d := range a.Details {
 		if d.Name != "KubernetesEventsQuery" {
@@ -146,7 +147,7 @@ func kubernetesEventsWidgets(w *model.World, a *model.Alert, chs clickhouse.Clie
 
 	bySeverity := map[string]*timeseries.Aggregate{}
 	severityOf := map[string]model.Severity{}
-	for _, ch := range chs.Clients {
+	for _, ch := range chs.Readers {
 		if !clusterFilter.Matches(ch.Project().Name) {
 			continue
 		}

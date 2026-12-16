@@ -6,6 +6,7 @@ import (
 	"github.com/coroot/coroot/cloud"
 	"github.com/coroot/coroot/db"
 	"github.com/coroot/coroot/model"
+	"github.com/coroot/coroot/timeseries"
 	"golang.org/x/exp/maps"
 	"k8s.io/klog"
 )
@@ -78,14 +79,17 @@ func (cfg *Config) Bootstrap(database *db.DB) error {
 			pp.Settings.Integrations.NotificationIntegrations = *p.NotificationIntegrations
 		}
 
-		if p.RemoteCoroot != nil {
-			pp.Prometheus = *p.RemoteCoroot.PrometheusConfig()
-			if err = database.SaveProjectIntegration(pp, db.IntegrationTypePrometheus); err != nil {
-				return err
+		pp.Settings.RemoteCoroot = nil
+		if rc := p.RemoteCoroot; rc != nil {
+			pp.Settings.RemoteCoroot = &db.RemoteCoroot{Url: rc.Url, TlsSkipVerify: rc.TlsSkipVerify, ApiKey: rc.ApiKey, MetricResolution: timeseries.DurationFromStandard(rc.MetricResolution)}
+			if pp.Prometheus.Global {
+				pp.Prometheus = db.IntegrationPrometheus{}
+				if err = database.SaveProjectIntegration(pp, db.IntegrationTypePrometheus); err != nil {
+					return err
+				}
 			}
-			pp.Settings.Integrations.Clickhouse = p.RemoteCoroot.ClickHouseConfig()
-			if err = database.SaveProjectSettings(pp); err != nil {
-				return err
+			if c := pp.Settings.Integrations.Clickhouse; c != nil && c.Global {
+				pp.Settings.Integrations.Clickhouse = nil
 			}
 		}
 

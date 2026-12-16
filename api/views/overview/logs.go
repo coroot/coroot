@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/coroot/coroot/clickhouse"
+	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/timeseries"
 	"github.com/coroot/coroot/utils"
@@ -51,7 +52,7 @@ type LogsQuery struct {
 	Since   string                 `json:"since"`
 }
 
-func renderLogs(ctx context.Context, chs clickhouse.Clients, w *model.World, query string) *Logs {
+func renderLogs(ctx context.Context, chs datasource.Readers, w *model.World, query string) *Logs {
 	v := &Logs{}
 
 	if chs.Error != nil {
@@ -59,7 +60,7 @@ func renderLogs(ctx context.Context, chs clickhouse.Clients, w *model.World, que
 		return v
 	}
 
-	if len(chs.Clients) == 0 {
+	if len(chs.Readers) == 0 {
 		v.Message = "Clickhouse integration is not configured."
 		return v
 	}
@@ -110,7 +111,7 @@ func renderLogs(ctx context.Context, chs clickhouse.Clients, w *model.World, que
 	severityOf := map[string]model.Severity{}
 	var overallEntries []*model.LogEntry
 
-	for _, ch := range chs.Clients {
+	for _, ch := range chs.Readers {
 		if !clusterFilter.Matches(ch.Project().Name) {
 			continue
 		}
@@ -120,7 +121,7 @@ func renderLogs(ctx context.Context, chs clickhouse.Clients, w *model.World, que
 		} else {
 			if q.Since == "" {
 				suggestWg.Add(1)
-				go func(ch *clickhouse.Client, lq clickhouse.LogQuery) {
+				go func(ch datasource.Reader, lq clickhouse.LogQuery) {
 					defer suggestWg.Done()
 					names, e := ch.GetLogFilters(ctx, lq, "")
 					if e != nil {

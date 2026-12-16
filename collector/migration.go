@@ -47,7 +47,7 @@ func (c *Collector) migrateProjects() {
 }
 
 func (c *Collector) migrateProject(ctx context.Context, p *db.Project) error {
-	cfg := p.ClickHouseConfig(c.globalClickHouse)
+	cfg := c.dataSources.Get(p).Sink().ClickHouse
 	if cfg == nil || cfg.Protocol == ch.ProtocolCoroot {
 		return nil
 	}
