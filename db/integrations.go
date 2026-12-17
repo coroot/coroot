@@ -19,6 +19,7 @@ type IntegrationType string
 const (
 	IntegrationTypePrometheus  IntegrationType = "prometheus"
 	IntegrationTypeClickhouse  IntegrationType = "clickhouse"
+	IntegrationTypeDataSource  IntegrationType = "data_source"
 	IntegrationTypeAWS         IntegrationType = "aws"
 	IntegrationTypeGCP         IntegrationType = "gcp"
 	IntegrationTypeOCI         IntegrationType = "oci"

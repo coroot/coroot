@@ -16,7 +16,7 @@ type remoteCoroot struct {
 }
 
 func (ds *remoteCoroot) Info() Info {
-	return Info{Project: ds.project.Name, Type: db.DataSourceRemoteCoroot, Global: true, Remote: ds.cfg.Url, Configured: true, RefreshInterval: ds.cfg.MetricResolution}
+	return Info{Project: ds.project.Name, Type: db.DataSourceRemoteCoroot, Global: true, Remote: ds.cfg.Url, Configured: true, RefreshInterval: ds.cfg.MetricResolution, RefreshIntervalGlobal: true}
 }
 
 func (ds *remoteCoroot) headers() []utils.Header {

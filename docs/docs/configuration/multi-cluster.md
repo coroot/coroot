@@ -6,12 +6,12 @@ sidebar_position: 6.1
 
 Coroot multi-cluster projects let you combine several existing projects into a single, aggregated view. Use them to monitor the same application that runs across multiple Kubernetes clusters, regions, or data centers without duplicating ingestion pipelines.
 
-<img alt="Prometheus Configuration" src="/img/docs/multi-cluster-settings.png" class="card w-1200"/>
+<img alt="Multi-cluster project settings" src="/img/docs/multi-cluster-settings.png" class="card w-1200"/>
 
 ## How multi-cluster projects work
 
 - A multi-cluster project references one or more member projects and reads their metrics, logs, traces, and profiles on demand. It never ingests telemetry directly.
-- Prometheus and ClickHouse integrations, as well as API keys, live on the member projects. The corresponding tabs are disabled for a multi-cluster project.
+- Data sources (Prometheus and ClickHouse), as well as API keys, live on the member projects. For a multi-cluster project, the **Data sources** tab only lists the member projects, and API keys are not shown.
 - Members must be regular projects. You cannot nest one multi-cluster project inside another.
 
 ## Configure from the UI
@@ -21,7 +21,9 @@ Coroot multi-cluster projects let you combine several existing projects into a s
 3. In **Member projects**, select the projects you want to aggregate.
 4. Save the changes. The new multi-cluster project appears in the project selector and renders a combined view of its members.
 
-When you return to the configuration screen, Coroot shows a banner confirming that the project aggregates telemetry from its members. Because the project no longer receives data directly, the **Project API keys**, **Prometheus**, and **ClickHouse** tabs remain disabled.
+When you return to the configuration screen, Coroot shows a banner confirming that the project aggregates telemetry from its members. Because the project no longer receives data directly, the **Project API keys** section is hidden, and the **Data sources** tab shows the member projects whose data sources are used:
+
+<img alt="Multi-cluster project data sources" src="/img/docs/multi-cluster-data-sources.png" class="card w-1200"/>
 
 ## Configure via `configuration.yaml`
 

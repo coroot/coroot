@@ -93,29 +93,10 @@
             </template>
         </template>
 
-        <template v-if="tab === 'prometheus'">
-            <h1 class="text-h5 my-5">
-                Prometheus integration
-                <a href="https://docs.coroot.com/configuration/prometheus" target="_blank">
-                    <v-icon>mdi-information-outline</v-icon>
-                </a>
-            </h1>
-            <IntegrationPrometheus />
-        </template>
-
-        <template v-if="tab === 'clickhouse'">
-            <h1 class="text-h5 my-5">
-                ClickHouse integration
-                <a href="https://docs.coroot.com/configuration/clickhouse" target="_blank">
-                    <v-icon>mdi-information-outline</v-icon>
-                </a>
-            </h1>
-            <p>
-                Coroot stores
-                <a href="https://docs.coroot.com/logs" target="_blank">logs</a>, <a href="https://docs.coroot.com/tracing" target="_blank">traces</a>,
-                and <a href="https://docs.coroot.com/profiling" target="_blank">profiles</a> in the ClickHouse database.
-            </p>
-            <IntegrationClickhouse />
+        <template v-if="tab === 'data_sources'">
+            <h1 class="text-h5 my-5">Data sources</h1>
+            <p>Where Coroot stores and reads this project's metrics, logs, traces and profiles.</p>
+            <DataSources />
         </template>
 
         <template v-if="tab === 'ai'">
@@ -237,8 +218,7 @@ import ProjectApiKeys from './ProjectApiKeys.vue';
 import ProjectDelete from './ProjectDelete.vue';
 import ApplicationCategories from './ApplicationCategories.vue';
 import Integrations from './Integrations.vue';
-import IntegrationPrometheus from './IntegrationPrometheus.vue';
-import IntegrationClickhouse from './IntegrationClickhouse.vue';
+import DataSources from './DataSources.vue';
 import IntegrationAWS from './IntegrationAWS.vue';
 import IntegrationGCP from './IntegrationGCP.vue';
 import IntegrationOCI from './IntegrationOCI.vue';
@@ -262,8 +242,7 @@ export default {
         ProjectStatus,
         IntegrationAI,
         CustomApplications,
-        IntegrationPrometheus,
-        IntegrationClickhouse,
+        DataSources,
         IntegrationAWS,
         IntegrationGCP,
         IntegrationOCI,
@@ -317,8 +296,7 @@ export default {
             const disabled = !this.projectId;
             let tabs = [
                 { id: undefined, name: 'General' },
-                { id: 'prometheus', name: 'Prometheus', disabled: disabled || this.multicluster },
-                { id: 'clickhouse', name: 'Clickhouse', disabled: disabled || this.multicluster },
+                { id: 'data_sources', name: 'Data sources', disabled },
                 { id: 'ai', name: 'AI' },
                 { id: 'cloud', name: 'Coroot Cloud' },
                 { id: 'clouds', name: 'Cloud integrations', disabled },
@@ -377,7 +355,7 @@ export default {
                 }, 1000);
                 if (!this.projectId) {
                     const projectId = data.trim();
-                    this.$router.replace({ name: 'project_settings', params: { projectId, tab: 'prometheus' } }).catch((err) => err);
+                    this.$router.replace({ name: 'project_settings', params: { projectId, tab: 'data_sources' } }).catch((err) => err);
                 }
             });
         },

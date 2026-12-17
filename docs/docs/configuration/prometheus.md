@@ -6,10 +6,30 @@ sidebar_position: 4
 
 Coroot uses Prometheus to store metrics. Alternatively, you can configure ClickHouse as your metrics storage backend instead of Prometheus. 
 
-To integrate Coroot with Prometheus, go to the **Project Settings**, 
-click on **Prometheus**, and define the Prometheus address and credentials as shown in the following example:
+To integrate Coroot with Prometheus, go to the **Project Settings**, click on **Data sources**, 
+select **Prometheus + ClickHouse** as the data source, and define the Prometheus address and credentials as shown in the following example:
 
 <img alt="Prometheus Configuration" src="/img/docs/prometheus_configuration.png" class="card w-1200"/>
+
+Logs, traces, and profiles are stored in [ClickHouse](/configuration/clickhouse), configured on the same page.
+
+## Refresh interval
+
+The **Refresh interval** on the **Data sources** page defines how often Coroot queries the metrics of the project, 
+whether they are stored in Prometheus or in ClickHouse. It must not be shorter than the scrape interval of the agents (or the `scrape_interval` of Prometheus).
+
+Projects that use the global Prometheus take its refresh interval (`--global-refresh-interval` or the `refresh_interval` of `global_prometheus`), 
+and the field can't be changed through the UI. Projects that use a [remote Coroot](/configuration/configuration) instance as the data source 
+use its `metricResolution` instead.
+
+## Global configuration
+
+If Prometheus is configured for all projects using the `--global-prometheus-url` or `--global-prometheus-use-clickhouse` flags
+(or the `global_prometheus` section of the [configuration file](/configuration/configuration)), the data source type 
+(**Prometheus + ClickHouse** or **ClickHouse only**) is set by the configuration and is shown on the **Data sources** page as read-only. 
+The same applies to the Prometheus and ClickHouse settings configured globally (`--global-prometheus-*`, `--global-clickhouse-*`):
+
+<img alt="Global data source configuration" src="/img/docs/data_sources_global.png" class="card w-1200"/>
 
 ## VictoriaMetrics
 
@@ -22,7 +42,9 @@ while keeping [GLOBAL_PROMETHEUS_URL](/configuration/configuration) directed to 
 Coroot can store metrics directly in ClickHouse instead of Prometheus.
 When enabled, ClickHouse becomes the primary metrics backend, while PromQL remains available for dashboard configuration.
 
-To enable this option, set the flag `--global-prometheus-use-clickhouse` (or environment variable `GLOBAL_PROMETHEUS_USE_CLICKHOUSE`), or simply check "Use ClickHouse for metrics storage" on the Prometheus settings page.
+To enable this option, select **ClickHouse only** as the data source on the **Data sources** page of the project settings, 
+or set the flag `--global-prometheus-use-clickhouse` (or environment variable `GLOBAL_PROMETHEUS_USE_CLICKHOUSE`) to use it for all projects.
+Existing projects that had "Use ClickHouse for metrics storage" enabled are switched to **ClickHouse only** automatically.
 
 
 ## Multi-tenancy mode

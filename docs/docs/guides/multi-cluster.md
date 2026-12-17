@@ -231,3 +231,7 @@ kubectl get pods -n coroot
 ## Result
 
 Coroot in cluster C now exposes the aggregated `prod-global` project. It provides a unified view of applications across all three clusters and their interactions, while telemetry data remains stored independently in each cluster.
+
+In **Project Settings** → **Data sources**, the `prod-a` and `prod-b` projects show the remote Coroot instance they read their telemetry from:
+
+<img alt="Remote Coroot data source" src="/img/docs/data_sources_remote_coroot.png" class="card w-1200"/>
