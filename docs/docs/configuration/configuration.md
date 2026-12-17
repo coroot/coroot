@@ -56,12 +56,12 @@ For instance, the `projects` parameter (a list of predefined projects) can only 
 | --global-clickhouse-tls-ca-file      | GLOBAL_CLICKHOUSE_TLS_CA_FILE      |               | Path to the CA certificate file for ClickHouse TLS verification.                                                                                                              |
 | --global-prometheus-url              | GLOBAL_PROMETHEUS_URL              |               | The URL of the Prometheus server to be used for all projects.                                                                                                                   |
 | --global-prometheus-tls-skip-verify  | GLOBAL_PROMETHEUS_TLS_SKIP_VERIFY  | false         | Whether to skip verification of the Prometheus server's TLS certificate (true or false).                                                                                        |
-| --global-refresh-interval            | GLOBAL_REFRESH_INTERVAL            | 15s           | The interval for refreshing Prometheus data.                                                                                                                                    |
+| --global-refresh-interval            | GLOBAL_REFRESH_INTERVAL            |               | How often Coroot queries the global Prometheus. Projects using it can't change the refresh interval in their settings.                                                      |
 | --global-prometheus-user             | GLOBAL_PROMETHEUS_USER             |               | The username for the Prometheus server to be used for all projects.                                                                                                             |
 | --global-prometheus-password         | GLOBAL_PROMETHEUS_PASSWORD         |               | The password for the Prometheus server to be used for all projects.                                                                                                             |
 | --global-prometheus-custom-headers   | GLOBAL_PROMETHEUS_CUSTOM_HEADERS   |               | Custom headers to include in requests to the Prometheus server.                                                                                                                 |
 | --global-prometheus-remote-write-url | GLOBAL_PROMETHEUS_REMOTE_WRITE_URL |               | The URL for metric ingestion though the Prometheus Remote Write protocol.                                                                                                       |
-| --global-prometheus-use-clickhouse   | GLOBAL_PROMETHEUS_USE_CLICKHOUSE   | false         | Use ClickHouse for metrics storage instead of Prometheus. When enabled, ClickHouse becomes the primary metrics backend.                                                        |
+| --global-prometheus-use-clickhouse   | GLOBAL_PROMETHEUS_USE_CLICKHOUSE   | false         | Use ClickHouse instead of Prometheus for metrics storage in all projects (the **ClickHouse only** data source).                                                                |
 | --disable-clickhouse-space-manager   | CLICKHOUSE_SPACE_MANAGER_DISABLED  | false         | Disable ClickHouse space manager that automatically cleans up old partitions.                                                                                                   |
 | --clickhouse-space-manager-usage-threshold | CLICKHOUSE_SPACE_MANAGER_USAGE_THRESHOLD | 70      | Disk usage percentage threshold for triggering partition cleanup in ClickHouse.                                                                                                 |
 | --clickhouse-space-manager-min-partitions | CLICKHOUSE_SPACE_MANAGER_MIN_PARTITIONS | 1        | Minimum number of partitions to keep when cleaning up ClickHouse disk space.                                                                                                    |
@@ -104,7 +104,7 @@ cache:
   ttl: 30d        # Metric Cache Time-To-Live (TTL).
   gc_interval: 10m # Metric Cache Garbage Collection (GC) interval. 
 
-# Coroot stores Traces, Logs, and Profiles in ClickHouse, as well as Metrics when ClickHouse is used as the metrics storage (e.g., global_prometheus.use_clickhouse: true).
+# Coroot stores Traces, Logs, and Profiles in ClickHouse, as well as Metrics when ClickHouse is used as the metrics storage (the "ClickHouse only" data source, e.g., global_prometheus.use_clickhouse: true).
 # Their retention is managed by setting a Time-To-Live (TTL) for the corresponding Clickhouse tables.  
 # The TTLs below are applied during table creation and do not currently affect existing tables.
 traces:
@@ -124,14 +124,14 @@ postgres: # Store configuration in a Postgres DB instead of SQLite
 
 global_prometheus: # The Prometheus server to be used for all projects.
   url:                   # http(s)://IP:Port/ or http(s)://Domain:Port/
-  refresh_interval: 15s  # The interval for refreshing Prometheus data.
+  refresh_interval: 15s  # How often Coroot queries the global Prometheus (projects using it can't change it).
   tls_skip_verify: false # Whether to skip verification of the Prometheus server's TLS certificate.
   user:                  # The basic-auth username.
   password:              # The basic-auth password.
   custom_headers:        # Custom headers to include in requests to the Prometheus server.
 #    header_name: header_value
   remote_write_url:      # The URL for metric ingestion though the Prometheus Remote Write protocol.
-  use_clickhouse: false  # Use ClickHouse for metrics storage instead of Prometheus.
+  use_clickhouse: false  # Use ClickHouse for metrics storage instead of Prometheus (the "ClickHouse only" data source).
 
 global_clickhouse: # The ClickHouse server to be used for all projects.
   address:               # IP:Port or Domain:Port.

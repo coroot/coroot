@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/coroot/coroot/model"
+	"github.com/coroot/coroot/timeseries"
 	"github.com/coroot/coroot/utils"
 )
 
@@ -38,7 +39,9 @@ type ProjectSettings struct {
 	CustomCloudPricing          *CustomCloudPricing                                        `json:"custom_cloud_pricing"`
 	MemberProjects              []string                                                   `json:"member_projects"`
 	AllowPartial                bool                                                       `json:"allow_partial,omitempty"`
+	DataSource                  DataSourceType                                             `json:"data_source,omitempty"`
 	RemoteCoroot                *RemoteCoroot                                              `json:"remote_coroot,omitempty"`
+	RefreshInterval             timeseries.Duration                                        `json:"refresh_interval,omitempty"`
 }
 
 type ApiKey struct {
@@ -89,6 +92,16 @@ func (p *Project) Multicluster() bool {
 
 func (p *Project) ClusterId() string {
 	return string(p.Id)
+}
+
+func (p *Project) RefreshInterval() timeseries.Duration {
+	switch {
+	case p.Settings.RefreshInterval > 0:
+		return p.Settings.RefreshInterval
+	case p.Prometheus.RefreshInterval > 0:
+		return p.Prometheus.RefreshInterval
+	}
+	return DefaultRefreshInterval
 }
 
 func (p *Project) applyDefaults() {
@@ -309,7 +322,7 @@ func (db *DB) SaveCustomApplication(id ProjectId, name, newName string, instance
 }
 
 func (db *DB) SaveProjectIntegration(p *Project, typ IntegrationType) error {
-	if typ == IntegrationTypePrometheus {
+	if typ == IntegrationTypePrometheus || typ == IntegrationTypeDataSource {
 		if p.Prometheus.RefreshInterval == 0 {
 			p.Prometheus.RefreshInterval = DefaultRefreshInterval
 		}
@@ -317,8 +330,9 @@ func (db *DB) SaveProjectIntegration(p *Project, typ IntegrationType) error {
 		if err != nil {
 			return err
 		}
-		_, err = db.db.Exec("UPDATE project SET prometheus = $1 WHERE id = $2", string(prometheus), p.Id)
-		return err
+		if _, err = db.db.Exec("UPDATE project SET prometheus = $1 WHERE id = $2", string(prometheus), p.Id); err != nil || typ == IntegrationTypePrometheus {
+			return err
+		}
 	}
 	return db.SaveProjectSettings(p)
 }

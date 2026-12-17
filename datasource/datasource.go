@@ -23,13 +23,14 @@ type DataSource interface {
 }
 
 type Info struct {
-	Project         string              `json:"project"`
-	Type            db.DataSourceType   `json:"type"`
-	Global          bool                `json:"global"`
-	Remote          string              `json:"remote,omitempty"`
-	Members         []string            `json:"members,omitempty"`
-	Configured      bool                `json:"configured"`
-	RefreshInterval timeseries.Duration `json:"refresh_interval"`
+	Project               string              `json:"project"`
+	Type                  db.DataSourceType   `json:"type"`
+	Global                bool                `json:"global"`
+	Remote                string              `json:"remote,omitempty"`
+	Members               []string            `json:"members,omitempty"`
+	Configured            bool                `json:"configured"`
+	RefreshInterval       timeseries.Duration `json:"refresh_interval"`
+	RefreshIntervalGlobal bool                `json:"refresh_interval_global"`
 }
 
 type Sink struct {
@@ -64,10 +65,27 @@ func (r *Resolver) Get(p *db.Project) DataSource {
 		return &remoteCoroot{project: p, cfg: p.Settings.RemoteCoroot}
 	}
 	promCfg := r.PrometheusConfig(p)
-	if promCfg.UseClickHouse {
-		return &clickHouseOnly{project: p, prom: promCfg, ch: r.ClickHouseConfig(p)}
+	t := Type(p)
+	if promCfg.Global {
+		t = db.DataSourcePrometheusClickHouse
+		if promCfg.UseClickHouse {
+			t = db.DataSourceClickHouse
+		}
 	}
-	return &prometheusClickHouse{project: p, prom: promCfg, ch: r.ClickHouseConfig(p)}
+	if t == db.DataSourceClickHouse {
+		return &clickHouseOnly{project: p, prom: promCfg, ch: r.ClickHouseConfig(p), global: promCfg.Global}
+	}
+	return &prometheusClickHouse{project: p, prom: promCfg, ch: r.ClickHouseConfig(p), global: promCfg.Global}
+}
+
+func Type(p *db.Project) db.DataSourceType {
+	switch {
+	case p.Settings.DataSource != "":
+		return p.Settings.DataSource
+	case p.Prometheus.UseClickHouse:
+		return db.DataSourceClickHouse
+	}
+	return db.DataSourcePrometheusClickHouse
 }
 
 func (r *Resolver) PrometheusConfig(p *db.Project) *db.IntegrationPrometheus {
@@ -78,6 +96,9 @@ func (r *Resolver) PrometheusConfig(p *db.Project) *db.IntegrationPrometheus {
 			cfg.ExtraSelector = fmt.Sprintf(`{coroot_project_id="%s"}`, p.Id)
 			cfg.ExtraLabels = map[string]string{"coroot_project_id": string(p.Id)}
 		}
+	}
+	if !cfg.Global || cfg.RefreshInterval <= 0 {
+		cfg.RefreshInterval = p.RefreshInterval()
 	}
 	return &cfg
 }
@@ -137,10 +158,11 @@ type prometheusClickHouse struct {
 	project *db.Project
 	prom    *db.IntegrationPrometheus
 	ch      *db.IntegrationClickhouse
+	global  bool
 }
 
 func (ds *prometheusClickHouse) Info() Info {
-	return Info{Project: ds.project.Name, Type: db.DataSourcePrometheusClickHouse, Global: ds.prom.Global, Configured: ds.prom.Url != "", RefreshInterval: ds.prom.RefreshInterval}
+	return Info{Project: ds.project.Name, Type: db.DataSourcePrometheusClickHouse, Global: ds.prom.Global, Configured: ds.prom.Url != "", RefreshInterval: ds.prom.RefreshInterval, RefreshIntervalGlobal: ds.global}
 }
 
 func (ds *prometheusClickHouse) Metrics() (prom.Client, error) {
@@ -168,10 +190,11 @@ type clickHouseOnly struct {
 	project *db.Project
 	prom    *db.IntegrationPrometheus
 	ch      *db.IntegrationClickhouse
+	global  bool
 }
 
 func (ds *clickHouseOnly) Info() Info {
-	return Info{Project: ds.project.Name, Type: db.DataSourceClickHouse, Global: ds.prom.Global, Configured: true, RefreshInterval: ds.prom.RefreshInterval}
+	return Info{Project: ds.project.Name, Type: db.DataSourceClickHouse, Global: ds.prom.Global, Configured: ds.ch != nil, RefreshInterval: ds.prom.RefreshInterval, RefreshIntervalGlobal: ds.global}
 }
 
 func (ds *clickHouseOnly) Metrics() (prom.Client, error) {
@@ -250,7 +273,14 @@ func Ping(ctx context.Context, ds DataSource) (metricsErr, readerErr error) {
 }
 
 func SourceNames(ds DataSource) (string, string) {
-	return "Prometheus", "ClickHouse"
+	switch ds.Info().Type {
+	case db.DataSourceClickHouse:
+		return "ClickHouse", "ClickHouse"
+	case db.DataSourceRemoteCoroot:
+		return "Remote Coroot", "Remote Coroot"
+	default:
+		return "Prometheus", "ClickHouse"
+	}
 }
 
 func UnscopedMetrics(ds DataSource) (prom.Client, string, error) {

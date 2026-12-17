@@ -15,7 +15,7 @@
                     <template v-else>
                         {{ status.prometheus.message }}
                     </template>
-                    <router-link v-if="status.prometheus.action === 'configure'" :to="{ params: { tab: 'prometheus' } }">configure</router-link>
+                    <router-link v-if="status.prometheus.action === 'configure'" :to="{ params: { tab: 'data_sources' } }">configure</router-link>
                 </div>
             </div>
 

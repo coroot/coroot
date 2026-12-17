@@ -1017,6 +1017,11 @@ func (api *Api) Integration(w http.ResponseWriter, r *http.Request, u *db.User) 
 		}
 	}
 
+	var chBefore db.IntegrationClickhouse
+	if c := project.Settings.Integrations.Clickhouse; c != nil {
+		chBefore = *c
+	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	switch r.Method {
@@ -1046,7 +1051,11 @@ func (api *Api) Integration(w http.ResponseWriter, r *http.Request, u *db.User) 
 		http.Error(w, "", http.StatusInternalServerError)
 		return
 	}
-	if api.dataSources.Global().ClickHouse == nil {
+	var chAfter db.IntegrationClickhouse
+	if c := project.Settings.Integrations.Clickhouse; c != nil {
+		chAfter = *c
+	}
+	if api.dataSources.Global().ClickHouse == nil && chAfter != chBefore {
 		err = api.collector.UpdateClickhouseClient(r.Context(), project)
 		if err != nil {
 			klog.Errorln("clickhouse error:", err)

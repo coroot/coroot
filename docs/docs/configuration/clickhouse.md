@@ -5,8 +5,9 @@ sidebar_position: 5
 # ClickHouse
 
 Coroot uses ClickHouse to store Logs, Traces, Profiles, and optionally Metrics. 
-To integrate Coroot with ClickHouse, go to the **Project Settings**, click on **Clickhouse**, and configure the ClickHouse 
-address and credentials as shown in the following example:
+To integrate Coroot with ClickHouse, go to the **Project Settings**, click on **Data sources**, and configure the ClickHouse 
+address and credentials as shown in the following example. The ClickHouse settings are shown for both data source types: 
+**Prometheus + ClickHouse** (ClickHouse stores logs, traces, and profiles) and **ClickHouse only** (ClickHouse stores metrics as well).
 
 <img alt="ClickHouse configuration" src="/img/docs/clickhouse_configuration.png" class="card w-1200"/>
 
@@ -14,7 +15,9 @@ Coroot handles its own schema in ClickHouse, so you don't need to do anything ma
 
 ## Metrics Storage
 
-In addition to logs, traces, and profiles, ClickHouse can be configured as an alternative storage backend for metrics instead of Prometheus. When both ClickHouse and Prometheus are configured, Coroot will prioritize ClickHouse for metrics storage.
+In addition to logs, traces, and profiles, ClickHouse can be configured as an alternative storage backend for metrics instead of Prometheus. 
+To use it, select **ClickHouse only** as the data source on the **Data sources** page of the project settings 
+(or set `--global-prometheus-use-clickhouse` for all projects, see [ClickHouse as metrics storage](/configuration/prometheus#clickhouse-as-metrics-storage)).
 
 **Benefits of using ClickHouse for metrics:**
 - **Unified storage**: Store all telemetry data (logs, traces, profiles, and metrics) in a single database system

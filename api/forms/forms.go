@@ -357,6 +357,8 @@ type IntegrationForm interface {
 
 func NewIntegrationForm(t db.IntegrationType, dataSources *datasource.Resolver) IntegrationForm {
 	switch t {
+	case db.IntegrationTypeDataSource:
+		return &IntegrationFormDataSource{dataSources: dataSources}
 	case db.IntegrationTypePrometheus:
 		return &IntegrationFormPrometheus{dataSources: dataSources}
 	case db.IntegrationTypeClickhouse:
@@ -376,6 +378,58 @@ func NewIntegrationForm(t db.IntegrationType, dataSources *datasource.Resolver) 
 	case db.IntegrationTypeAWSOpsAgent:
 		return &IntegrationFormAWSOpsAgent{}
 	}
+	return nil
+}
+
+type IntegrationFormDataSource struct {
+	Type            db.DataSourceType   `json:"type"`
+	RefreshInterval timeseries.Duration `json:"refresh_interval"`
+	Info            datasource.Info     `json:"info"`
+	dataSources     *datasource.Resolver
+}
+
+func (f *IntegrationFormDataSource) Valid() bool {
+	switch f.Type {
+	case db.DataSourcePrometheusClickHouse, db.DataSourceClickHouse:
+		return true
+	default:
+		return false
+	}
+}
+
+func (f *IntegrationFormDataSource) Get(project *db.Project, masked bool) {
+	f.Info = f.dataSources.Get(project).Info()
+	f.Type = datasource.Type(project)
+	f.RefreshInterval = f.Info.RefreshInterval
+	if f.Info.Global || project.Multicluster() {
+		f.Type = f.Info.Type
+	}
+}
+
+func (f *IntegrationFormDataSource) Update(ctx context.Context, project *db.Project, remove bool) error {
+	info := f.dataSources.Get(project).Info()
+	if remove {
+		f.Type = ""
+	}
+	if info.Global {
+		if f.Type != info.Type {
+			return errors.New("the data source is set in the configuration and cannot be changed")
+		}
+	}
+	changeRefreshInterval := f.RefreshInterval > 0 && f.RefreshInterval != info.RefreshInterval
+	if changeRefreshInterval && info.RefreshIntervalGlobal {
+		return errors.New("the refresh interval is set in the configuration and cannot be changed")
+	}
+	if !info.Global {
+		project.Settings.DataSource = f.Type
+	}
+	if changeRefreshInterval {
+		project.Settings.RefreshInterval = f.RefreshInterval
+	}
+	return nil
+}
+
+func (f *IntegrationFormDataSource) Test(ctx context.Context, project *db.Project) error {
 	return nil
 }
 
@@ -438,18 +492,13 @@ func (f *IntegrationFormPrometheus) Update(ctx context.Context, project *db.Proj
 	if err := f.Test(ctx, project); err != nil {
 		return err
 	}
+	f.RefreshInterval = project.Prometheus.RefreshInterval
 	project.Prometheus = f.IntegrationPrometheus
 	return nil
 }
 
 func (f *IntegrationFormPrometheus) Test(ctx context.Context, project *db.Project) error {
-	var client prom.Client
-	var err error
-	if f.UseClickHouse {
-		client, err = prom.NewClickHouseClient(f.dataSources.ClickHouseConfig(project), f.RefreshInterval)
-	} else {
-		client, err = prom.NewClient(&f.IntegrationPrometheus)
-	}
+	client, err := prom.NewClient(&f.IntegrationPrometheus)
 	if err != nil {
 		return err
 	}

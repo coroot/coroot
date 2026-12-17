@@ -247,7 +247,7 @@
                             <v-btn
                                 v-if="status.prometheus.action === 'configure'"
                                 outlined
-                                :to="{ name: 'project_settings', params: { tab: 'prometheus' } }"
+                                :to="{ name: 'project_settings', params: { tab: 'data_sources' } }"
                             >
                                 <template v-if="status.prometheus.error"> Review the configuration </template>
                                 <template v-else> Configure </template>
