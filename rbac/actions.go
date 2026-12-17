@@ -74,6 +74,7 @@ func (as ProjectActionSet) List() []Action {
 		as.Logs().View(),
 		as.Costs().View(),
 		as.Anomalies().View(),
+		as.Profiling().View(),
 		as.Risks().View(),
 		as.Risks().Edit(),
 		as.Application("*", "*", "*", "*").View(),
@@ -133,6 +134,10 @@ func (as ProjectActionSet) Costs() ProjectViewAction {
 
 func (as ProjectActionSet) Anomalies() ProjectViewAction {
 	return ProjectViewAction{project: &as, scope: ScopeProjectAnomalies}
+}
+
+func (as ProjectActionSet) Profiling() ProjectViewAction {
+	return ProjectViewAction{project: &as, scope: ScopeProjectProfiling}
 }
 
 func (as ProjectActionSet) Risks() ProjectAction {
