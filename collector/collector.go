@@ -215,6 +215,11 @@ func (c *Collector) getClickhouseClient(project *db.Project) (*ch.LowLevelClient
 }
 
 func (c *Collector) clickhouseDo(ctx context.Context, project *db.Project, query chgo.Query) error {
+	c.projectsLock.RLock()
+	if p := c.projects[project.Id]; p != nil {
+		project = p
+	}
+	c.projectsLock.RUnlock()
 	c.migrationDoneLock.RLock()
 	done := c.migrationDone[project.Id]
 	c.migrationDoneLock.RUnlock()
