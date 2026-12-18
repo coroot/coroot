@@ -166,9 +166,9 @@ func (q *clickhouseQuerier) condition(matcher *labels.Matcher) string {
 	case labels.MatchNotEqual:
 		return fmt.Sprintf("%s != '%s'", column, escapeString(matcher.Value))
 	case labels.MatchRegexp:
-		return fmt.Sprintf("match(%s, '%s')", column, escapeString(matcher.Value))
+		return fmt.Sprintf("match(%s, '^(?s:%s)$')", column, escapeString(matcher.Value))
 	case labels.MatchNotRegexp:
-		return fmt.Sprintf("NOT match(%s, '%s')", column, escapeString(matcher.Value))
+		return fmt.Sprintf("NOT match(%s, '^(?s:%s)$')", column, escapeString(matcher.Value))
 	}
 	return ""
 }
@@ -228,5 +228,5 @@ func (s sample) Copy() chunks.Sample {
 }
 
 func escapeString(s string) string {
-	return strings.ReplaceAll(s, "'", "''")
+	return strings.NewReplacer(`\`, `\\`, "'", "''").Replace(s)
 }
