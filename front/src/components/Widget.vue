@@ -27,6 +27,7 @@
             />
         </div>
         <AppLogs v-if="w.logs" :appId="w.logs.application_id" :check="w.logs.check" />
+        <LogPatterns v-if="w.log_patterns" :patterns="w.log_patterns" />
         <Profiling v-if="w.profiling" :appId="w.profiling.application_id" />
         <AppTraces v-if="w.tracing" :appId="w.tracing.application_id" />
         <h2 v-if="w.group_header" class="group-header text-h6">{{ w.group_header }}</h2>
@@ -41,6 +42,7 @@ import Table from './Table';
 import Heatmap from './Heatmap';
 import FlameGraphNode from './FlameGraphNode.vue';
 import AppLogs from '../views/AppLogs.vue';
+import LogPatterns from './LogPatterns.vue';
 import Profiling from '../views/Profiling';
 import AppTraces from '../views/AppTraces.vue';
 
@@ -49,7 +51,7 @@ export default {
         w: Object,
     },
 
-    components: { Chart, ChartGroup, DependencyMap, Table, Heatmap, FlameGraphNode, AppLogs, Profiling, AppTraces },
+    components: { Chart, ChartGroup, DependencyMap, Table, Heatmap, FlameGraphNode, AppLogs, LogPatterns, Profiling, AppTraces },
 
     computed: {
         heatmapSelection() {

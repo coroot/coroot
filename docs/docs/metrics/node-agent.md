@@ -710,6 +710,16 @@ Each .NET runtime metric has the `application` label, which allows distinguishin
   * pattern_hash: the ID of the automatically extracted repeated pattern
   * sample: a sample message of the group
 
+### node_log_messages_total
+* **Description**: The number of node-level log messages grouped by the automatically extracted repeated patterns
+* **Type**: Counter
+* **Source**: Journald: kernel messages and the logs of the kubelet and container runtime units (`kubelet`, `containerd`, `crio`, `docker`, `k3s`, `k3s-agent`, `rke2-server`, `rke2-agent`)
+* **Labels**: 
+  * source: < kernel | kubelet | containerd | crio | docker | k3s | rke2 >
+  * level: < unknown | debug | info | warning | error | critical >
+  * pattern_hash: the ID of the automatically extracted repeated pattern (empty for info and unknown messages)
+  * sample: a sample message of the group (empty for info and unknown messages)
+
 ## Node metrics
 
 ### node_resources_cpu_usage_seconds_total

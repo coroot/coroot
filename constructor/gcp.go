@@ -173,7 +173,7 @@ func (c *Constructor) loadGCP(w *model.World, metrics map[string][]*model.Metric
 						stat.WrittenBytes = merge(stat.WrittenBytes, m.Values, timeseries.Any)
 					}
 				case "gcp_cloudsql_log_messages_total":
-					logMessage(instance, m, pjs)
+					logMessage(instance.Owner.LogMessages, m, pjs)
 				}
 			}
 		case strings.HasPrefix(q.Name, "gcp_memorystore_") && q.Name != "gcp_memorystore_info":

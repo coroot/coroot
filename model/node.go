@@ -87,6 +87,8 @@ type Node struct {
 	NetInterfaces []*InterfaceStats
 	GPUs          map[string]*GPU
 
+	LogMessages map[string]map[Severity]*LogMessages
+
 	Instances []*Instance
 
 	CloudProvider     LabelLastValue
@@ -136,6 +138,7 @@ func NewNode(clusterId string, id NodeId) *Node {
 		Disks:          map[string]*DiskStats{},
 		CpuUsageByMode: map[string]*timeseries.TimeSeries{},
 		GPUs:           map[string]*GPU{},
+		LogMessages:    map[string]map[Severity]*LogMessages{},
 	}
 }
 

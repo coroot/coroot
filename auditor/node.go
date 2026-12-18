@@ -2,6 +2,7 @@ package auditor
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/timeseries"
@@ -238,7 +239,38 @@ func AuditNode(w *model.World, node *model.Node) *model.AuditReport {
 
 	}
 
+	nodeLogs(w, report, node)
+
 	report.ArrangeWidgets()
 
 	return report
+}
+
+func nodeLogs(w *model.World, report *model.AuditReport, node *model.Node) {
+	var patterns []*model.LogPatternSummary
+	var chart *model.Chart
+	for source, bySeverity := range node.LogMessages {
+		ps, _ := model.LogPatternSummaries(bySeverity, w.Ctx)
+		for _, p := range ps {
+			p.Source = source
+		}
+		patterns = append(patterns, ps...)
+
+		sum := timeseries.NewAggregate(timeseries.NanSum)
+		for severity, msgs := range bySeverity {
+			if severity >= model.SeverityError {
+				sum.Add(msgs.Messages)
+			}
+		}
+		if errors := sum.Get(); errors.Reduce(timeseries.NanSum) > 0 {
+			if chart == nil {
+				chart = report.GetOrCreateChart("Errors in node logs, events", nil).Group("Logs", 6).Column()
+			}
+			chart.AddSeries(source, errors)
+		}
+	}
+	if len(patterns) > 0 {
+		sort.Slice(patterns, func(i, j int) bool { return patterns[i].Sum > patterns[j].Sum })
+		report.AddWidget(&model.Widget{LogPatterns: patterns, Width: "100%"}).InGroup("Logs", 6)
+	}
 }

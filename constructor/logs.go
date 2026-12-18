@@ -12,12 +12,12 @@ import (
 	"k8s.io/klog"
 )
 
-func logMessage(instance *model.Instance, metric *model.MetricValues, pjs promJobStatuses) {
+func logMessage(logMessages map[model.Severity]*model.LogMessages, metric *model.MetricValues, pjs promJobStatuses) {
 	severity := model.SeverityFromString(metric.Labels["level"])
-	msgs := instance.Owner.LogMessages[severity]
+	msgs := logMessages[severity]
 	if msgs == nil {
 		msgs = &model.LogMessages{}
-		instance.Owner.LogMessages[severity] = msgs
+		logMessages[severity] = msgs
 	}
 	values := timeseries.Increase(metric.Values, pjs.get(metric.Labels))
 	msgs.Messages = merge(msgs.Messages, values, timeseries.NanSum)
@@ -65,7 +65,7 @@ func (c *Constructor) loadContainerLogs(metrics map[string][]*model.MetricValues
 		if v.instance == nil {
 			continue
 		}
-		logMessage(v.instance, metric, pjs)
+		logMessage(v.instance.Owner.LogMessages, metric, pjs)
 	}
 }
 
