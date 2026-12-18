@@ -64,7 +64,11 @@
                     <tbody class="mono">
                         <tr v-for="(e, index) in entries" :key="`${e.timestamp}-${index}`" @click="entry = e" style="cursor: pointer">
                             <template v-for="col in cols">
-                                <td :key="col.key" class="text-no-wrap px-2" :class="{ 'pl-0': col.key === columns[0].key }">
+                                <td
+                                    :key="col.key"
+                                    class="text-no-wrap px-2"
+                                    :class="{ 'pl-0': col.key === columns[0].key, message: col.key === 'message' }"
+                                >
                                     <div v-if="col.key === 'date'" class="d-flex gap-1">
                                         <div class="marker" :style="{ backgroundColor: e.color }" />
                                         <div>{{ getColumnValue(e, col) }}</div>
@@ -454,6 +458,14 @@ export default {
 }
 .sources:deep(.v-input--selection-controls__input) {
     margin-right: 0 !important;
+}
+.entries td.message {
+    max-width: 0;
+    width: 100%;
+}
+.entries td.message > div {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .mono {
     font-family: monospace, monospace;
