@@ -27,6 +27,7 @@
                     <v-checkbox v-model="query.agent" label="Container logs" :disabled="disabled" dense hide-details />
                     <v-checkbox v-model="query.otel" label="OpenTelemetry" :disabled="disabled" dense hide-details />
                 </div>
+                <v-progress-linear v-if="loading" indeterminate height="4" style="position: absolute; bottom: 0; left: 0" />
             </v-card>
 
             <Chart
