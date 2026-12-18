@@ -5,6 +5,7 @@
                 <div class="d-flex">
                     <v-chip label dark small :color="value.color" class="text-uppercase mr-2">{{ value.severity }}</v-chip>
                     {{ value.sum }} events
+                    <span v-if="value.source" class="grey--text ml-2">{{ value.source }} log</span>
                 </div>
                 <v-spacer />
                 <v-btn icon @click="dialog = false"><v-icon>mdi-close</v-icon></v-btn>

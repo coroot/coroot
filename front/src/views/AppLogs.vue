@@ -80,17 +80,8 @@
                 </div>
 
                 <div v-if="query.view === 'patterns'">
-                    <div v-if="patterns" class="patterns">
-                        <div v-for="p in patterns" class="pattern" @click="pattern = p">
-                            <div class="sample">{{ p.sample }}</div>
-                            <div class="line">
-                                <v-sparkline v-if="p.messages" :value="p.messages" smooth height="30" fill :color="p.color" padding="4" />
-                            </div>
-                            <div class="percent">{{ p.percent }}</div>
-                        </div>
-                    </div>
+                    <LogPatterns v-if="data.patterns" :patterns="data.patterns" :messages="configured" @filter="qbAdd" />
                     <div v-else-if="!loading" class="pa-3 text-center grey--text">No patterns found</div>
-                    <LogPattern v-if="pattern" v-model="pattern" :messages="configured" @filter="qbAdd" />
                 </div>
             </template>
         </div>
@@ -130,7 +121,7 @@ import Chart from '../components/Chart.vue';
 import Check from '../components/Check.vue';
 import QueryBuilder from '@/components/QueryBuilder.vue';
 import LogEntry from '@/components/LogEntry.vue';
-import LogPattern from '@/components/LogPattern.vue';
+import LogPatterns from '@/components/LogPatterns.vue';
 import InlineSelect from '@/components/InlineSelect.vue';
 import LogSearchButtons from '@/components/LogSearchButtons.vue';
 
@@ -140,7 +131,7 @@ export default {
         check: Object,
     },
 
-    components: { LogSearchButtons, InlineSelect, Led, Chart, Check, QueryBuilder, LogPattern, LogEntry },
+    components: { LogSearchButtons, InlineSelect, Led, Chart, Check, QueryBuilder, LogPatterns, LogEntry },
 
     data() {
         let q = {};
@@ -172,7 +163,6 @@ export default {
             message: '',
 
             entry: null,
-            pattern: null,
 
             qb: {
                 loading: false,
@@ -212,27 +202,6 @@ export default {
                     color: palette.get(e.color),
                     date: this.$format.date(e.timestamp, '{MMM} {DD} {HH}:{mm}:{ss}'),
                     multiline: newline > 0 ? newline : 0,
-                };
-            });
-        },
-        patterns() {
-            if (!this.data.patterns) {
-                return null;
-            }
-            let total = this.data.patterns.reduce((t, p) => t + p.sum, 0);
-            return this.data.patterns.map((p) => {
-                const percent = (p.sum * 100) / total;
-                const newline = p.sample.indexOf('\n');
-                let messages = null;
-                if (p.chart && p.chart.series && p.chart.series[0]) {
-                    messages = p.chart.series[0].data.map((v) => (v === null ? 0 : v));
-                }
-                return {
-                    ...p,
-                    color: palette.get(p.color),
-                    multiline: newline > 0 ? newline : 0,
-                    messages: messages,
-                    percent: (percent < 1 ? '<1' : Math.trunc(percent)) + '%',
                 };
             });
         },
@@ -280,7 +249,6 @@ export default {
         qbAdd(name, op, value) {
             this.query.view = 'messages';
             this.entry = null;
-            this.pattern = null;
             this.query.filters.push({ name, op, value });
             this.setQuery();
         },
@@ -415,41 +383,5 @@ export default {
     height: 20px;
     width: 4px;
     filter: brightness(var(--brightness));
-}
-
-.pattern {
-    display: flex;
-    align-items: flex-end;
-    margin-bottom: 8px;
-    cursor: pointer;
-    background-color: var(--background-color-hi);
-    padding: 4px 8px;
-    border-radius: 2px;
-    filter: brightness(var(--brightness));
-}
-.pattern .sample {
-    font-size: 0.8rem;
-    flex-grow: 1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-height: 4.5rem;
-}
-.pattern .line {
-    flex-grow: 0;
-    flex-basis: 30%;
-    max-width: 30%;
-    flex-shrink: 0;
-}
-.pattern .percent {
-    flex-grow: 0;
-    flex-basis: 2rem;
-    max-width: 2rem;
-    flex-shrink: 0;
-    font-size: 0.75rem;
-    text-align: right;
-}
-.pattern .percent:deep(span) {
-    font-size: 0.65rem;
 }
 </style>

@@ -148,7 +148,7 @@ func (c *Constructor) loadProjectWorld(ctx context.Context, cache Cache, project
 
 	// order is important
 	prof.stage("load_job_statuses", func() { loadPromJobStatuses(metrics, pjs) })
-	prof.stage("load_nodes", func() { c.loadNodes(w, metrics, nodes, project) })
+	prof.stage("load_nodes", func() { c.loadNodes(w, metrics, nodes, project, pjs) })
 	prof.stage("load_fqdn", func() { loadFQDNs(metrics, ip2fqdn, fqdn2ip) })
 	prof.stage("load_fargate_nodes", func() { c.loadFargateNodes(metrics, nodes) })
 	prof.stage("load_k8s_metadata", func() { c.loadKubernetesMetadata(w, metrics, servicesByClusterIP, inferenceGroups, project) })

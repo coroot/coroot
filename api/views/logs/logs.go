@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
-	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"github.com/coroot/coroot/clickhouse"
 	"github.com/coroot/coroot/datasource"
 	"github.com/coroot/coroot/model"
-	"github.com/coroot/coroot/timeseries"
 	"github.com/coroot/coroot/utils"
 	"k8s.io/klog"
 )
@@ -29,28 +27,19 @@ const (
 )
 
 type View struct {
-	Status   model.Status      `json:"status"`
-	Message  string            `json:"message"`
-	Sources  []model.LogSource `json:"sources"`
-	Source   model.LogSource   `json:"source"`
-	Services []string          `json:"services"`
-	Service  string            `json:"service"`
-	View     string            `json:"view"`
-	Chart    *model.Chart      `json:"chart"`
-	Entries  []Entry           `json:"entries"`
-	Patterns []*Pattern        `json:"patterns"`
-	Limit    int               `json:"limit"`
-	Suggest  []string          `json:"suggest"`
-	MaxTs    string            `json:"max_ts"` // string because in JS: 1756993779510773600 === 1756993779510773500
-}
-
-type Pattern struct {
-	Severity string       `json:"severity"`
-	Color    string       `json:"color"`
-	Sample   string       `json:"sample"`
-	Sum      uint64       `json:"sum"`
-	Chart    *model.Chart `json:"chart"`
-	Hash     string       `json:"hash"`
+	Status   model.Status               `json:"status"`
+	Message  string                     `json:"message"`
+	Sources  []model.LogSource          `json:"sources"`
+	Source   model.LogSource            `json:"source"`
+	Services []string                   `json:"services"`
+	Service  string                     `json:"service"`
+	View     string                     `json:"view"`
+	Chart    *model.Chart               `json:"chart"`
+	Entries  []Entry                    `json:"entries"`
+	Patterns []*model.LogPatternSummary `json:"patterns"`
+	Limit    int                        `json:"limit"`
+	Suggest  []string                   `json:"suggest"`
+	MaxTs    string                     `json:"max_ts"` // string because in JS: 1756993779510773600 === 1756993779510773500
 }
 
 type Entry struct {
@@ -101,7 +90,7 @@ func Render(ctx context.Context, ch datasource.Reader, app *model.Application, q
 		v.Status = model.UNKNOWN
 		v.Message = "Clickhouse integration is not configured"
 		v.View = viewPatterns
-		renderPatterns(v, app, w.Ctx)
+		v.Patterns, v.Chart = model.LogPatternSummaries(app.LogMessages, w.Ctx)
 		return v
 	}
 
@@ -133,7 +122,7 @@ func Render(ctx context.Context, ch datasource.Reader, app *model.Application, q
 		v.Status = model.UNKNOWN
 		v.Message = "No logs found in ClickHouse"
 		v.View = viewPatterns
-		renderPatterns(v, app, w.Ctx)
+		v.Patterns, v.Chart = model.LogPatternSummaries(app.LogMessages, w.Ctx)
 		return v
 	}
 
@@ -154,7 +143,7 @@ func Render(ctx context.Context, ch datasource.Reader, app *model.Application, q
 
 	switch v.View {
 	case viewPatterns:
-		renderPatterns(v, app, w.Ctx)
+		v.Patterns, v.Chart = model.LogPatternSummaries(app.LogMessages, w.Ctx)
 	case viewMessages:
 		renderEntries(ctx, v, ch, app, w, q, otelService)
 	}
@@ -260,39 +249,5 @@ func renderEntries(ctx context.Context, v *View, ch datasource.Reader, app *mode
 	}
 	if len(v.Entries) >= q.Limit {
 		v.Limit = q.Limit
-	}
-}
-
-func renderPatterns(v *View, app *model.Application, ctx timeseries.Context) {
-	bySeverity := map[model.Severity]*timeseries.Aggregate{}
-	for severity, msgs := range app.LogMessages {
-		for hash, pattern := range msgs.Patterns {
-			sum := pattern.Messages.Reduce(timeseries.NanSum)
-			if timeseries.IsNaN(sum) || sum == 0 {
-				continue
-			}
-			if bySeverity[severity] == nil {
-				bySeverity[severity] = timeseries.NewAggregate(timeseries.NanSum)
-			}
-			bySeverity[severity].Add(pattern.Messages)
-			p := &Pattern{
-				Severity: severity.String(),
-				Color:    severity.Color(),
-				Sample:   pattern.Sample,
-				Sum:      uint64(sum),
-				Chart:    model.NewChart(ctx, "").AddSeries(severity.String(), pattern.Messages, severity.Color()).Column().Legend(false),
-				Hash:     hash,
-			}
-			v.Patterns = append(v.Patterns, p)
-		}
-	}
-	sort.Slice(v.Patterns, func(i, j int) bool {
-		return v.Patterns[i].Sum > v.Patterns[j].Sum
-	})
-	if len(bySeverity) > 0 {
-		v.Chart = model.NewChart(ctx, "").Column()
-		for severity, ts := range bySeverity {
-			v.Chart.AddSeries(severity.String(), ts.Get(), severity.Color())
-		}
 	}
 }

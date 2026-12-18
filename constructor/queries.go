@@ -285,6 +285,7 @@ var QUERIES = []Query{
 	qItoI("container_net_tcp_retransmits", `sum by(app_id, destination, actual_destination) (rate(container_net_tcp_retransmits_total{app_id!=""}[$RANGE])) or rate(container_net_tcp_retransmits_total{app_id=""}[$RANGE])`),
 
 	Q("container_log_messages", `container_log_messages_total % 10000000`, "level", "pattern_hash", "sample", "job", "instance"),
+	Q("node_log_messages", `node_log_messages_total % 10000000`, "source", "level", "pattern_hash", "sample", "job", "instance"),
 
 	qItoI("container_http_requests_count", l7Req("container_http_requests_total"), "status"),
 	qItoI("container_http_requests_latency_total", l7Latency("container_http_requests_duration_seconds_total_sum")),

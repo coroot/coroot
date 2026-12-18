@@ -52,7 +52,7 @@ func (c *Constructor) initNodesList(w *model.World, metrics map[string][]*model.
 	}
 }
 
-func (c *Constructor) loadNodes(w *model.World, metrics map[string][]*model.MetricValues, nodes nodeCache, project *db.Project) {
+func (c *Constructor) loadNodes(w *model.World, metrics map[string][]*model.MetricValues, nodes nodeCache, project *db.Project, pjs promJobStatuses) {
 	c.initNodesList(w, metrics, nodes, project)
 
 	for queryName := range metrics {
@@ -95,6 +95,12 @@ func (c *Constructor) loadNodes(w *model.World, metrics map[string][]*model.Metr
 				node.InstanceLifeCycle.Update(m.Values, m.Labels["instance_life_cycle"])
 			case "node_uptime_seconds":
 				node.Uptime = merge(node.Uptime, m.Values, timeseries.Any)
+			case "node_log_messages":
+				source := m.Labels["source"]
+				if node.LogMessages[source] == nil {
+					node.LogMessages[source] = map[model.Severity]*model.LogMessages{}
+				}
+				logMessage(node.LogMessages[source], m, pjs)
 			default:
 				if strings.HasPrefix(queryName, "node_disk_") {
 					nodeDisk(node, queryName, m)

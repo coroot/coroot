@@ -154,7 +154,7 @@ func (c *Constructor) loadOCI(w *model.World, metrics map[string][]*model.Metric
 						stat.WriteTime = merge(stat.WriteTime, timeseries.Mul(m.Values, stat.WriteOps), timeseries.Any)
 					}
 				case "oci_db_log_messages_total":
-					logMessage(instance, m, pjs)
+					logMessage(instance.Owner.LogMessages, m, pjs)
 				}
 			}
 		case strings.HasPrefix(q.Name, "oci_cache_") && q.Name != "oci_cache_info":
@@ -189,7 +189,7 @@ func (c *Constructor) loadOCI(w *model.World, metrics map[string][]*model.Metric
 						stat.TxBytes = merge(stat.TxBytes, m.Values, timeseries.Any)
 					}
 				case "oci_cache_log_messages_total":
-					logMessage(instance, m, pjs)
+					logMessage(instance.Owner.LogMessages, m, pjs)
 				}
 			}
 		}

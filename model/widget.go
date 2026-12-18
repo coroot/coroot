@@ -8,9 +8,10 @@ type Widget struct {
 	Heatmap       *Heatmap       `json:"heatmap,omitempty"`
 	FlameGraph    *FlameGraph    `json:"flamegraph,omitempty"`
 
-	Logs      *Logs      `json:"logs,omitempty"`
-	Profiling *Profiling `json:"profiling,omitempty"`
-	Tracing   *Tracing   `json:"tracing,omitempty"`
+	Logs        *Logs                `json:"logs,omitempty"`
+	LogPatterns []*LogPatternSummary `json:"log_patterns,omitempty"`
+	Profiling   *Profiling           `json:"profiling,omitempty"`
+	Tracing     *Tracing             `json:"tracing,omitempty"`
 
 	GroupHeader string `json:"group_header,omitempty"`
 	Group       string `json:"group,omitempty"`
@@ -19,6 +20,12 @@ type Widget struct {
 	DocLink *DocLink `json:"doc_link,omitempty"`
 
 	groupPriority int
+}
+
+func (w *Widget) InGroup(name string, priority int) *Widget {
+	w.Group = name
+	w.groupPriority = priority
+	return w
 }
 
 func (w *Widget) AddAnnotation(annotations ...Annotation) {
