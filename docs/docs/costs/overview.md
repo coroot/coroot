@@ -65,6 +65,9 @@ The prices are defined per hour, based on a single vCPU and 1 GB of memory.
 
 <img alt="Custom Cloud Pricing Configuration" src="/img/docs/cloud_cost/custom_pricing_configuration.png" class="card w-1200"/>
 
+The prices can also be set in a project's `customCloudPricing` in the [configuration file](/configuration/configuration).
+Prices set there cannot be changed in the UI.
+
 
 
 

@@ -145,6 +145,8 @@ type Project struct {
 	AlertingRules []AlertingRule `yaml:"alertingRules"`
 
 	InspectionOverrides *InspectionOverrides `yaml:"inspectionOverrides"`
+
+	CustomCloudPricing *CustomCloudPricing `yaml:"customCloudPricing"`
 }
 
 func (p *Project) Validate() error {
@@ -189,6 +191,11 @@ func (p *Project) Validate() error {
 	if p.InspectionOverrides != nil {
 		if err := p.InspectionOverrides.Validate(); err != nil {
 			return err
+		}
+	}
+	if p.CustomCloudPricing != nil {
+		if err := p.CustomCloudPricing.Validate(); err != nil {
+			return fmt.Errorf("invalid customCloudPricing: %w", err)
 		}
 	}
 	if p.AllowPartial && len(p.MemberProjects) == 0 {
@@ -284,6 +291,23 @@ func (io *InspectionOverrides) Validate() error {
 		if err := o.ValidateLLM(); err != nil {
 			return fmt.Errorf("invalid application LLM latency SLO override for app %s: %w", o.ApplicationId.String(), err)
 		}
+	}
+	return nil
+}
+
+// CustomCloudPricing overrides the per-hour prices Coroot uses for nodes whose cloud
+// provider has no built-in pricing, in USD.
+type CustomCloudPricing struct {
+	PerCPUCore  float32 `yaml:"perCPUCore"`
+	PerMemoryGb float32 `yaml:"perMemoryGb"`
+}
+
+func (p *CustomCloudPricing) Validate() error {
+	if p.PerCPUCore <= 0 {
+		return errors.New("perCPUCore must be greater than 0")
+	}
+	if p.PerMemoryGb <= 0 {
+		return errors.New("perMemoryGb must be greater than 0")
 	}
 	return nil
 }

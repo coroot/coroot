@@ -17,7 +17,11 @@
 
             <p>If not overridden, Coroot uses GCP pricing for C4 machine family instances in the <i>us-central1</i> region</p>
 
-            <v-form v-if="form" v-model="valid" ref="form">
+            <v-alert v-if="readonly" color="primary" outlined text>
+                Custom cloud pricing is defined through the config and cannot be modified via the UI.
+            </v-alert>
+
+            <v-form v-if="form" v-model="valid" ref="form" :disabled="readonly">
                 <div class="subtitle-1 mt-3">vCPU ($ per vCPU per hour)</div>
                 <v-text-field
                     outlined
@@ -43,8 +47,8 @@
                     {{ message }}
                 </v-alert>
                 <div class="mt-3 d-flex" style="gap: 8px">
-                    <v-btn color="primary" @click="save" :disabled="!valid || !changed" :loading="loading">Save</v-btn>
-                    <v-btn color="error" @click="reset" :disabled="!overridden" :loading="loading">Reset to defaults</v-btn>
+                    <v-btn color="primary" @click="save" :disabled="readonly || !valid || !changed" :loading="loading">Save</v-btn>
+                    <v-btn color="error" @click="reset" :disabled="readonly || !overridden" :loading="loading">Reset to defaults</v-btn>
                 </div>
             </v-form>
         </v-card>
@@ -65,6 +69,7 @@ export default {
             message: '',
             saved: {},
             overridden: false,
+            readonly: false,
         };
     },
 
@@ -95,6 +100,7 @@ export default {
                 this.form.per_cpu_core = data.per_cpu_core || 0;
                 this.form.per_memory_gb = data.per_memory_gb || 0;
                 this.overridden = !data.default;
+                this.readonly = !!data.readonly;
                 this.saved = JSON.parse(JSON.stringify(this.form));
             });
         },
