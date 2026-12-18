@@ -860,6 +860,14 @@ func (f *IntegrationFormWebhook) Get(project *db.Project, masked bool) {
 	f.IntegrationWebhook = *cfg
 	if masked {
 		f.Url = hidden
+		if f.BasicAuth != nil && *f.BasicAuth != (utils.BasicAuth{}) {
+			f.BasicAuth = &utils.BasicAuth{User: hidden, Password: hidden}
+		}
+		ch := slices.Clone(f.CustomHeaders)
+		for i := range ch {
+			ch[i].Value = hidden
+		}
+		f.CustomHeaders = ch
 	}
 }
 

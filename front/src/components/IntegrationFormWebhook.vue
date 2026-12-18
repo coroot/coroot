@@ -16,7 +16,7 @@
         <template v-if="custom_headers">
             <div v-for="(h, i) in form.custom_headers" :key="i" class="d-flex mb-2 align-center" style="gap: 8px">
                 <v-text-field outlined dense v-model="h.key" label="header" hide-details single-line />
-                <v-text-field outlined dense v-model="h.value" label="value" hide-details single-line />
+                <v-text-field outlined dense v-model="h.value" type="password" label="value" hide-details single-line />
                 <v-btn @click="form.custom_headers.splice(i, 1)" icon small>
                     <v-icon small>mdi-trash-can-outline</v-icon>
                 </v-btn>
@@ -73,8 +73,8 @@ export default {
             }
         }
         return {
-            basic_auth: !!this.form.basic_auth,
-            custom_headers: !!this.form.custom_headers,
+            basic_auth: false,
+            custom_headers: false,
             customFieldsList,
         };
     },
@@ -93,6 +93,18 @@ export default {
     },
 
     watch: {
+        basic_auth(v) {
+            if (!v) {
+                // eslint-disable-next-line vue/no-mutating-props
+                this.form.basic_auth = { user: '', password: '' };
+            }
+        },
+        custom_headers(v) {
+            if (!v) {
+                // eslint-disable-next-line vue/no-mutating-props
+                this.form.custom_headers = [];
+            }
+        },
         form() {
             if (!this.form.basic_auth) {
                 // eslint-disable-next-line vue/no-mutating-props
@@ -102,6 +114,8 @@ export default {
                 // eslint-disable-next-line vue/no-mutating-props
                 this.form.custom_headers = [];
             }
+            this.basic_auth = !!(this.form.basic_auth.user || this.form.basic_auth.password);
+            this.custom_headers = !!this.form.custom_headers.length;
             this.customFieldsList = [];
             if (this.form.custom_fields) {
                 for (const [key, value] of Object.entries(this.form.custom_fields)) {
