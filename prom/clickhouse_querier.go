@@ -24,7 +24,7 @@ type clickhouseQuerier struct {
 	mint, maxt int64
 }
 
-func (q *clickhouseQuerier) Select(ctx context.Context, _ bool, hints *storage.SelectHints, matchers ...*labels.Matcher) storage.SeriesSet {
+func (q *clickhouseQuerier) Select(ctx context.Context, _ bool, _ *storage.SelectHints, matchers ...*labels.Matcher) storage.SeriesSet {
 	query := fmt.Sprintf(`
 		SELECT
 		    MetricName,
@@ -66,7 +66,7 @@ func (q *clickhouseQuerier) Select(ctx context.Context, _ bool, hints *storage.S
 				vals := values.Row(i)
 				samples := make([]chunks.Sample, 0, len(tss))
 				for j, ts := range tss {
-					samples = append(samples, sample{t: (int64(ts) * 1000) * hints.Step / hints.Step, f: vals[j]})
+					samples = append(samples, sample{t: int64(ts) * 1000, f: vals[j]})
 				}
 				ss.series = append(ss.series, storage.NewListSeries(ls, sortedAndDeduplicatedSamples(samples)))
 			}
