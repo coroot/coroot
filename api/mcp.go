@@ -336,8 +336,34 @@ func (h *MCPHandler) registerTools() {
 		),
 		h.toolQueryLogs,
 	)
-}
-
+	h.AddTool(
+		mcp.NewTool("list_profile_types",
+			mcp.WithDescription("List available profile types for the project. Returns profile types with their category and whether they are featured or NodeAgent-based."),
+			mcp.WithString("from", mcp.Description("Start time. Epoch ms or relative like 'now-1h'. Default: the server's configured default time range (1h unless overridden).")),
+			mcp.WithString("to", mcp.Description("End time, same format as `from`. Default: 'now'.")),
+			mcp.WithReadOnlyHintAnnotation(true),
+			mcp.WithDestructiveHintAnnotation(false),
+			mcp.WithIdempotentHintAnnotation(true),
+			mcp.WithOpenWorldHintAnnotation(false),
+		),
+		h.toolListProfileTypes,
+	)
+	h.AddTool(
+		mcp.NewTool("get_profile",
+			mcp.WithDescription("Get a profile flamegraph for the given type, time range, application and optional instance. Use the type from list_profile_types."),
+			mcp.WithString("type", mcp.Required(), mcp.Description("Profile type from list_profile_types.")),
+			mcp.WithString("app_id", mcp.Required(), mcp.Description("Application id (4-part 'cluster_id:namespace:Kind:name')."),
+			mcp.WithString("instance", mcp.Description("Optional instance name to filter to.")),
+			mcp.WithString("from", mcp.Description("Start time. Epoch ms or relative like 'now-1h'. Default: the server's configured default time range (1h unless overridden).")),
+			mcp.WithString("to", mcp.Description("End time, same format as `from`. Default: 'now'.")),
+			mcp.WithString("diff", mcp.Description("Whether to compute a diff profile (comparison with previous period). Accept 'true' or 'false'.")),
+			mcp.WithReadOnlyHintAnnotation(true),
+			mcp.WithDestructiveHintAnnotation(false),
+			mcp.WithIdempotentHintAnnotation(true),
+			mcp.WithOpenWorldHintAnnotation(false),
+		),
+		h.toolGetProfile,
+	)
 func (h *MCPHandler) toolListProjects(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	user := mcpUserFromContext(ctx)
 	if user == nil {
@@ -1611,6 +1637,150 @@ func (h *MCPHandler) toolQueryLogs(ctx context.Context, req mcp.CallToolRequest)
 		out.AppId = app.Id.String()
 	}
 	return MCPJSON(out)
+}
+
+func (h *MCPHandler) toolListProfileTypes(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	user := mcpUserFromContext(ctx)
+	if user == nil {
+		return mcp.NewToolResultError("unauthorized"), nil
+	}
+	projectId := req.GetString(mcpProjectIdArg, "")
+	if projectId == "" {
+		return mcp.NewToolResultError("project_id is required — get it from list_projects"), nil
+	}
+	chs := h.Api.dataSources.Readers(db.ProjectId(projectId))
+	if chs.Error != nil {
+		return mcp.NewToolResultError(chs.Error.Error()), nil
+	}
+	defer chs.Close()
+
+	from, to, _, _ := h.Api.getTimeContext(db.ProjectId(projectId), req.GetString("from", ""), req.GetString("to", ""), "", "")
+	profileTypes, err := chs.GetProfileTypes(ctx, from)
+	if err != nil {
+		return mcp.NewToolResultError("failed to get profile types: " + err.Error()), nil
+	}
+
+	out := map[string][]string{}
+	for serviceName, types := range profileTypes {
+		typeNames := []string{}
+		for _, t := range types {
+			typeNames = append(typeNames, t.String())
+		}
+		out[serviceName] = typeNames
+	}
+
+	return MCPJSON(out)
+}
+
+func (h *MCPHandler) toolGetProfile(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	user, project, errResult := h.RequireUserAndProject(ctx, req)
+	if errResult != nil {
+		return errResult, nil
+	}
+	if !h.Api.IsAllowed(user, rbac.Actions.Project(string(project.Id)).Profiling().View()) {
+		return mcp.NewToolResultError("forbidden: no permission to view profiling data in this project"), nil
+	}
+
+	typeStr := req.GetString("type")
+	if typeStr == "" {
+		return mcp.NewToolResultError("type is required"), nil
+	}
+
+	appIdStr := req.GetString("app_id")
+	if appIdStr == "" {
+		return mcp.NewToolResultError("app_id is required"), nil
+	}
+
+	instance := req.GetString("instance", "")
+	fromStr := req.GetString("from", "")
+	toStr := req.GetString("to", "")
+
+	// Load world to resolve app and get services
+	now := timeseries.Now()
+	world, _, err := h.Api.LoadWorld(ctx, project, now.Add(-timeseries.Hour), now)
+	if err != nil {
+		klog.Errorln("mcp: get_profile:", err)
+		return mcp.NewToolResultError("failed to load world"), nil
+	}
+	if world == nil {
+		return mcp.NewToolResultError("no data available"), nil
+	}
+
+	app, errResult := h.ResolveApp(user, project, world, appIdStr)
+	if errResult != nil {
+		return errResult, nil
+	}
+
+	clusterId := app.Id.ClusterId
+
+	profileType := model.ProfileType(typeStr)
+	if _, ok := model.Profiles[profileType]; !ok {
+		return mcp.NewToolResultError("invalid profile type: " + typeStr), nil
+	}
+
+	// Get services for the application
+	services := []string{}
+	if app.Settings != nil && app.Settings.Profiling != nil && app.Settings.Profiling.Service != "" {
+		services = []string{app.Settings.Profiling.Service}
+	} else {
+		for _, i := range app.Instances {
+			for _, c := range i.Containers {
+				services = append(services, model.ContainerIdToServiceName(c.Id))
+			}
+		}
+	}
+	// Deduplicate services
+	seen := make(map[string]bool)
+	uniqueServices := []string{}
+	for _, s := range services {
+		if !seen[s] {
+			seen[s] = true
+			uniqueServices = append(uniqueServices, s)
+		}
+	}
+	services = uniqueServices
+
+	from, to, _, _ := h.Api.getTimeContext(project.Id, fromStr, toStr, "", "")
+
+	q := clickhouse.ProfileQuery{
+		Type:       profileType,
+		From:       from,
+		To:         to,
+		Diff:       req.GetString("diff", "false") == "true",
+		Services:   services,
+		Containers: []string{},
+		Namespace:  "",
+		Pod:        "",
+	}
+	if instance != "" {
+		if model.Profiles[profileType].NodeAgent {
+			// For node-agent profiles, filter by container
+			containers := []string{}
+			for _, i := range app.Instances {
+				if i.Name == instance {
+					for _, c := range i.Containers {
+						containers = append(containers, c.Id)
+					}
+				}
+			}
+			q.Containers = containers
+		} else {
+			// For runtime profiles (Go/Java), filter by pod
+			q.Namespace = app.Id.Namespace
+			q.Pod = instance
+		}
+	}
+
+	ch, err := h.Api.dataSources.Reader(project, clusterId)
+	if err != nil || ch == nil {
+		return mcp.NewToolResultError("ClickHouse is not configured for this project"), nil
+	}
+	flameGraph, err := ch.GetProfile(ctx, q)
+	if err != nil {
+		return mcp.NewToolResultError("failed to get profile: " + err.Error()), nil
+	}
+
+	return MCPJSON(flameGraph)
 }
 
 func (h *MCPHandler) ResolveApp(user *db.User, project *db.Project, world *model.World, appIdStr string) (*model.Application, *mcp.CallToolResult) {
