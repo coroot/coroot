@@ -24,6 +24,7 @@ const (
 	ScopeProjectTraces                Scope = "project.traces"
 	ScopeProjectLogs                  Scope = "project.logs"
 	ScopeProjectMetrics               Scope = "project.metrics"
+	ScopeProjectProfiling             Scope = "project.profiling"
 	ScopeProjectCosts                 Scope = "project.costs"
 	ScopeProjectAnomalies             Scope = "project.anomalies"
 	ScopeProjectRisks                 Scope = "project.risks"
