@@ -204,3 +204,20 @@ func TestIterFrom(t *testing.T) {
 	iter = ts.IterFrom(100)
 	assert.False(t, iter.Next())
 }
+
+func TestLastNotNull(t *testing.T) {
+	ts := NewWithData(0, 15*Second, []float32{1, 2, NaN, 4, NaN})
+	tt, v := ts.LastNotNull()
+	assert.Equal(t, Time(45), tt)
+	assert.Equal(t, float32(4), v)
+
+	ts = NewWithData(0, 15*Second, []float32{NaN, NaN, NaN})
+	tt, v = ts.LastNotNull()
+	assert.Equal(t, Time(0), tt)
+	assert.True(t, IsNaN(v))
+
+	var empty *TimeSeries
+	tt, v = empty.LastNotNull()
+	assert.Equal(t, Time(0), tt)
+	assert.True(t, IsNaN(v))
+}

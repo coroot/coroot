@@ -446,7 +446,7 @@ func (ts *TimeSeries) LastNotNull() (Time, float32) {
 	if ts.IsEmpty() {
 		return 0, NaN
 	}
-	var vv float32
+	vv := NaN
 	var tt Time
 	iter := ts.Iter()
 	for iter.Next() {
