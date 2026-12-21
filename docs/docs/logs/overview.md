@@ -26,8 +26,8 @@ This behavior is enabled by default and can be turned off with the `--disable-js
 
 In addition to container logs, the agent collects node-level logs from Journald: kernel messages and the logs of the kubelet and container runtime
 units (kubelet, containerd, CRI-O, Docker, k3s, RKE2). It counts their messages by source, severity, and pattern (the `node_log_messages_total` metric)
-and sends the raw messages to Coroot. Kernel messages are stored with the `/kernel` service name, the other units under their systemd service names
-(e.g. `/system.slice/kubelet.service`), all with the `host.name` attribute set to the node name.
+and sends the raw messages to Coroot under the `/node` service name, with the `log.source` attribute set to the source (`kernel`, `kubelet`, `containerd`, ...)
+and the `host.name` attribute set to the node name. The kubelet and container runtime logs are also available as logs of their systemd services.
 
 The node page shows errors from these logs grouped by source and pattern, along with the raw node log messages.
 

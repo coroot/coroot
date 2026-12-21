@@ -36,14 +36,14 @@ Pick a tool by intent, cheapest first:
 
 - "What's currently broken / where should I look?" → list_alerts (firing alerts), list_incidents (open SLO incidents), list_applications (per-app inspection issues + SLO status).
 - "What's wrong with <app>?" → get_application_status: overall status, per-inspection (CPU, memory, SLO, postgres, ...) issues, log-pattern samples, upstream dependencies with connectivity/RTT/latency, and downstream clients.
-- "How are the hosts doing?" → list_nodes for an overview (CPU%/mem%/network/status); get_node_details for a single host (audit report + cpu/memory/network sparklines).
+- "How are the hosts doing?" → list_nodes for an overview (CPU%/mem%/network/status); get_node_details for a single host (audit report, cpu/memory/network sparklines, kernel/kubelet/container runtime log patterns).
 - Distributed traces — three drill-down levels:
   • triage / "what's slow / failing?" → traces_summary (per-endpoint rps + error rate + p50/p95/p99). Pass service+span to focus on one endpoint.
   • errors → traces_errors (top reasons grouped by endpoint, with sample_trace_id + sample_error).
   • slow tail → traces_outliers (flamegraph diff: traces in [dur_from..dur_to] vs the rest; default dur_from=1s).
   • full trace → get_trace trace_id=… (full span tree with attributes/events; use trace_ids from traces_errors / traces_summary samples).
   If the project has no OpenTelemetry traces, these tools use the spans captured by the eBPF agent. Those are individual client-side spans (one outbound request each), not end-to-end traces, and their service is the calling workload, like '/k8s/<namespace>/<workload>'.
-- "Show me logs" → query_logs: app-scoped or project-wide, with severity / search / time range. Sorted newest-first.
+- "Show me logs" → query_logs: app-scoped, node-scoped (kernel, kubelet and container runtime logs of a host) or project-wide, with severity / search / time range. Sorted newest-first.
 - "What does this metric look like?" / "Why is Coroot saying X?" → query_metrics for raw PromQL with labels and sparklines; list_metric_names to discover metric names.
 - Incident detail → get_incident_details.
 - Acting on alerts → resolve_alerts (only after the underlying cause is fixed; alerts whose conditions still hold will re-fire).
@@ -221,7 +221,7 @@ func (h *MCPHandler) registerTools() {
 	)
 	h.AddTool(
 		mcp.NewTool("get_node_details",
-			mcp.WithDescription("Per-node audit report (CPU/memory/disk/network inspections + their checks). Use after list_nodes to drill into a specific host."),
+			mcp.WithDescription("Per-node audit report (CPU/memory/disk/network inspections + their checks), plus the top node log patterns (kernel, kubelet and container runtime logs: source, severity, sample, message count, hash). Use after list_nodes to drill into a specific host; pass node_id to query_logs for the node's log entries."),
 			mcp.WithString("node_id", mcp.Required(), mcp.Description("Node id from list_nodes ('cluster_id:name', e.g. 'hwvop6p7:ip-10-0-1-15' or 'hwvop6p7:rds:db1'). Pass it through as returned.")),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithDestructiveHintAnnotation(false),
@@ -318,6 +318,7 @@ func (h *MCPHandler) registerTools() {
 		mcp.NewTool("query_logs",
 			mcp.WithDescription("Query log entries from ClickHouse, scoped to one application or across the whole project. Supports time range, severity filter, full-text search, and log-pattern filter. Returned entries are sorted newest-first and each includes the originating service so cluster-wide queries remain attributable."),
 			mcp.WithString("app_id", mcp.Description("Application id from list_applications (4-part 'cluster_id:namespace:Kind:name', e.g. 'hwvop6p7:default:Deployment:checkout'). Omit to search across all applications in the project.")),
+			mcp.WithString("node_id", mcp.Description("Node id from list_nodes ('cluster_id:name'). Returns the node's kernel, kubelet and container runtime logs instead of application logs. Can't be combined with app_id.")),
 			mcp.WithString("from", mcp.Description("Start time. Epoch ms or relative like 'now-1h'. Default: the server's configured default time range (1h unless overridden).")),
 			mcp.WithString("to", mcp.Description("End time, same format as `from`. Default: 'now'.")),
 			mcp.WithNumber("limit", mcp.Description("Max entries. Default: 100, max: 1000. If the entries don't fit the response size limit, only the newest are returned and the response sets `truncated: true`.")),
@@ -497,6 +498,7 @@ type mcpChart struct {
 }
 
 type mcpLogPattern struct {
+	Source   string `json:"source,omitempty"`
 	Hash     string `json:"hash"`
 	Severity string `json:"severity"`
 	Sample   string `json:"sample"`
@@ -598,7 +600,7 @@ func (h *MCPHandler) toolGetApplicationStatus(ctx context.Context, req mcp.CallT
 			rs.Charts = mcpExtractCharts(r.Widgets)
 		}
 		if r.Name == model.AuditReportLogs {
-			rs.LogPatterns = mcpExtractLogPatterns(app, mcpLogPatternsTopN)
+			rs.LogPatterns = mcpExtractLogPatterns(map[string]map[model.Severity]*model.LogMessages{"": app.LogMessages}, mcpLogPatternsTopN)
 		}
 		out.Reports = append(out.Reports, rs)
 	}
@@ -834,24 +836,27 @@ func mcpDownsample(values []float32, n int) []*float32 {
 	return out
 }
 
-func mcpExtractLogPatterns(app *model.Application, n int) []mcpLogPattern {
+func mcpExtractLogPatterns(bySource map[string]map[model.Severity]*model.LogMessages, n int) []mcpLogPattern {
 	type ranked struct {
+		source   string
 		hash     string
 		severity model.Severity
 		pattern  *model.LogPattern
 		total    float32
 	}
 	var all []ranked
-	for sev, lm := range app.LogMessages {
-		if lm == nil {
-			continue
-		}
-		for hash, p := range lm.Patterns {
-			if p == nil || p.Messages.IsEmpty() {
+	for source, bySeverity := range bySource {
+		for sev, lm := range bySeverity {
+			if lm == nil {
 				continue
 			}
-			if total := p.Messages.Reduce(timeseries.NanSum); total > 0 {
-				all = append(all, ranked{hash: hash, severity: sev, pattern: p, total: total})
+			for hash, p := range lm.Patterns {
+				if p == nil || p.Messages.IsEmpty() {
+					continue
+				}
+				if total := p.Messages.Reduce(timeseries.NanSum); total > 0 {
+					all = append(all, ranked{source: source, hash: hash, severity: sev, pattern: p, total: total})
+				}
 			}
 		}
 	}
@@ -862,6 +867,7 @@ func mcpExtractLogPatterns(app *model.Application, n int) []mcpLogPattern {
 	out := make([]mcpLogPattern, 0, len(all))
 	for _, r := range all {
 		out = append(out, mcpLogPattern{
+			Source:   r.source,
 			Hash:     r.hash,
 			Severity: r.severity.String(),
 			Sample:   utils.Truncate(r.pattern.Sample, mcpLogSampleMaxLength),
@@ -1318,7 +1324,11 @@ func (h *MCPHandler) toolGetNodeDetails(ctx context.Context, req mcp.CallToolReq
 	}
 	add("net_rx_bytes_per_sec", rx.Get())
 	add("net_tx_bytes_per_sec", tx.Get())
-	return MCPJSON(map[string]any{"report": report, "sparklines": sparklines})
+	return MCPJSON(map[string]any{
+		"report":       report,
+		"sparklines":   sparklines,
+		"log_patterns": mcpExtractLogPatterns(node.LogMessages, mcpLogPatternsTopN),
+	})
 }
 
 func (h *MCPHandler) runTracesQuery(ctx context.Context, req mcp.CallToolRequest, q overview.Query) (*overview.Traces, *mcp.CallToolResult) {
@@ -1497,6 +1507,7 @@ const (
 
 type mcpLogsResult struct {
 	AppId     string            `json:"app_id,omitempty"`
+	NodeId    string            `json:"node_id,omitempty"`
 	Source    string            `json:"source"`
 	From      string            `json:"from"`
 	To        string            `json:"to"`
@@ -1549,6 +1560,20 @@ func (h *MCPHandler) toolQueryLogs(ctx context.Context, req mcp.CallToolRequest)
 	if app != nil {
 		clusterId = app.Id.ClusterId
 	}
+	var node *model.Node
+	if nodeId := req.GetString("node_id", ""); nodeId != "" {
+		if app != nil {
+			return mcp.NewToolResultError("app_id and node_id can't be combined"), nil
+		}
+		if node = mcpFindNode(world, nodeId); node == nil {
+			return mcp.NewToolResultError("node not found: use an id returned by list_nodes ('cluster_id:name')"), nil
+		}
+		if !h.Api.IsAllowed(user, rbac.Actions.Project(string(project.Id)).Node(node.GetName()).View()) {
+			return mcp.NewToolResultError("forbidden: no access to this node"), nil
+		}
+		clusterId = node.ClusterId
+		source = model.LogSourceAgent
+	}
 	ch, err := h.Api.dataSources.Reader(project, clusterId)
 	if err != nil || ch == nil {
 		return mcp.NewToolResultError("ClickHouse is not configured for this project"), nil
@@ -1564,6 +1589,12 @@ func (h *MCPHandler) toolQueryLogs(ctx context.Context, req mcp.CallToolRequest)
 		Source:   source,
 		Services: services,
 		Limit:    limit,
+	}
+	if node != nil {
+		lq.Filters = append(lq.Filters,
+			clickhouse.LogFilter{Name: "service.name", Op: "=", Value: model.NodeLogsService},
+			clickhouse.LogFilter{Name: "host.name", Op: "=", Value: node.GetName()},
+		)
 	}
 	for _, sev := range req.GetStringSlice("severity", nil) {
 		if s := strings.ToLower(strings.TrimSpace(sev)); s != "" {
@@ -1609,6 +1640,9 @@ func (h *MCPHandler) toolQueryLogs(ctx context.Context, req mcp.CallToolRequest)
 	}
 	if app != nil {
 		out.AppId = app.Id.String()
+	}
+	if node != nil {
+		out.NodeId = mcpNodeId(node.ClusterId, node.GetName())
 	}
 	return MCPJSON(out)
 }

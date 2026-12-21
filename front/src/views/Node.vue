@@ -12,10 +12,10 @@
                 <Logs
                     :show-sources="false"
                     :default-filters="logsFilters"
-                    :hidden-attributes="['host.name']"
+                    :hidden-attributes="['service.name', 'host.name']"
                     :columns="[
                         { key: 'date', label: 'Date' },
-                        { key: 'application', label: 'Service' },
+                        { key: 'log.source', label: 'Source' },
                         { key: 'message', label: 'Message' },
                     ]"
                 />
@@ -52,11 +52,7 @@ export default {
         },
         logsFilters() {
             return [
-                {
-                    name: 'service.name',
-                    op: '~',
-                    value: '^/kernel$|/(kubelet|containerd|crio|docker|k3s|k3s-agent|rke2-server|rke2-agent)\\.service$',
-                },
+                { name: 'service.name', op: '=', value: '/node' },
                 { name: 'host.name', op: '=', value: this.name },
             ];
         },

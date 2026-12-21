@@ -12,6 +12,8 @@ import (
 
 type LogSource string
 
+const NodeLogsService = "/node"
+
 const (
 	LogSourceOtel  LogSource = "otel"
 	LogSourceAgent LogSource = "agent"
