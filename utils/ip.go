@@ -22,5 +22,5 @@ func IsIpDocker(ip netaddr.IP) bool {
 }
 
 func IsIpExternal(ip netaddr.IP) bool {
-	return !ip.IsLoopback() && !ip.IsPrivate()
+	return !ip.IsLoopback() && !IsIpPrivate(ip)
 }
