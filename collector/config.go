@@ -11,7 +11,6 @@ import (
 	"github.com/coroot/coroot/model"
 	"github.com/coroot/coroot/timeseries"
 	"github.com/coroot/coroot/utils"
-	"golang.org/x/exp/maps"
 	"inet.af/netaddr"
 	"k8s.io/klog"
 )
@@ -117,15 +116,7 @@ func (c *Collector) Config(w http.ResponseWriter, r *http.Request) {
 			}
 
 			for instance := range instancesByType[t] {
-				ips := map[string]netaddr.IP{}
-				for listen := range instance.TcpListens {
-					if listen.Port == instrumentation.Port {
-						if ip, err := netaddr.ParseIP(listen.IP); err == nil {
-							ips[listen.IP] = ip
-						}
-					}
-				}
-				if ip := SelectIP(maps.Values(ips)); ip != nil {
+				if ip := instrumentationIP(instance, instrumentation.Port); ip != nil {
 					i := ApplicationInstrumentation{
 						Type:        instrumentation.Type,
 						Host:        ip.String(),
@@ -145,6 +136,19 @@ func (c *Collector) Config(w http.ResponseWriter, r *http.Request) {
 	}
 
 	utils.WriteJson(w, res)
+}
+
+func instrumentationIP(instance *model.Instance, port string) *netaddr.IP {
+	var ips []netaddr.IP
+	for listen, active := range instance.TcpListens {
+		if !active || listen.Port != port {
+			continue
+		}
+		if ip, err := netaddr.ParseIP(listen.IP); err == nil {
+			ips = append(ips, ip)
+		}
+	}
+	return SelectIP(ips)
 }
 
 func SelectIP(ips []netaddr.IP) *netaddr.IP {
