@@ -25,5 +25,6 @@ Row format:
 | [Leidos](https://www.leidos.com/) | IT Solutions |
 | [Lulu Press](https://www.lulu.com/) | Self-Publishing |
 | [Safaricom](https://www.safaricom.co.ke/) | Telecom |
+| [Simafri](https://www.simafri.com/en/) | Web Hosting |
 | [Stanford University Libraries](https://library.stanford.edu/) | Education |
 | [Walmart](https://corporate.walmart.com/) | Retail |
