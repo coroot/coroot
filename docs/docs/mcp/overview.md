@@ -33,7 +33,7 @@ The MCP endpoint is served at `/mcp` on your Coroot instance. Every tool except 
 | `get_incident_details` | Pull full context on one SLO incident. | One incident with full burn rates, impact percentages, and any persisted RCA (root cause, immediate fixes, propagation map). |
 | `get_node_details` | Drill into one host. | Per-node audit report (CPU, Memory, Disk, Network, GPU inspections plus their checks), sparklines for CPU%, memory%, network rx and tx, and the top patterns of the node's kernel, kubelet and container runtime logs. |
 | `traces_summary` | Triage which endpoints are slow or failing. | Per-endpoint stats. Requests per second, error rate, p50, p95, p99 latency. Optionally focused on one `service` and `span`. |
-| `traces_errors` | Find out why requests fail. | Top error reasons grouped by endpoint with count, sample error message, sample `trace_id`. |
+| `traces_errors` | Find out why requests fail. | Error groups by endpoint with `count`, `share` (`count / total_errors`), sample error and `trace_id`. `total_errors` counts observed errors after filtering and before truncation. `total` counts groups. |
 | `traces_outliers` | Explain why p95 or p99 is high. | Latency flamegraph that diffs slow traces (`dur_from..dur_to`) against the rest, showing where time is spent in the slow tail. |
 | `get_trace` | Inspect one specific request end to end. | Full span tree for one trace. Each span has id, parent, service, name, timestamp, duration, status, plus attributes and events. |
 | `query_metrics` | Run a custom PromQL query. | Time series for the expression. Per-series labels and raw values aligned to a step (about 120 points per series at most, the step is widened for long ranges). |

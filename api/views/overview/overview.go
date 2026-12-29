@@ -43,6 +43,12 @@ func Render(ctx context.Context, chs datasource.Readers, project *db.Project, w 
 		v.Deployments = renderDeployments(w)
 	case "traces":
 		v.Traces = RenderTraces(ctx, chs, w, query, false)
+		// The web view uses Count for its percentage bars. Keep the shared result in spans.
+		if v.Traces.TotalErrors > 0 {
+			for i := range v.Traces.Errors {
+				v.Traces.Errors[i].Count /= v.Traces.TotalErrors
+			}
+		}
 	case "logs":
 		v.Logs = renderLogs(ctx, chs, w, query)
 	case "costs":

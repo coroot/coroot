@@ -35,6 +35,8 @@ type Traces struct {
 	AttrStats []model.TraceSpanAttrStats `json:"attr_stats"`
 	Errors    []model.TraceErrorsStat    `json:"errors"`
 	Latency   *model.Profile             `json:"latency"`
+
+	TotalErrors float32 `json:"-"`
 }
 
 type Span struct {
@@ -189,7 +191,6 @@ func RenderTraces(ctx context.Context, chs datasource.Readers, w *model.World, q
 	overallErrors := map[model.TraceSpanKey]*model.TraceErrorsStat{}
 	overallSpanStats := map[model.TraceSpanKey]*model.TraceSpanStats{}
 	totalStats := &model.TraceSpanStats{Histogram: map[float32]float32{}}
-	totalErrors := float32(0)
 	var overallSelectionTraces, overallBaselineTraces []*model.Trace
 
 	for _, ch := range chs.Readers {
@@ -235,7 +236,7 @@ func RenderTraces(ctx context.Context, chs datasource.Readers, w *model.World, q
 				return res
 			}
 			for k, v := range errors {
-				totalErrors += v.Count
+				res.TotalErrors += v.Count
 				existing := overallErrors[k]
 				if existing == nil {
 					overallErrors[k] = v
@@ -300,7 +301,6 @@ func RenderTraces(ctx context.Context, chs datasource.Readers, w *model.World, q
 		}
 	case "errors":
 		for _, v := range overallErrors {
-			v.Count /= totalErrors
 			res.Errors = append(res.Errors, *v)
 		}
 	default:

@@ -246,7 +246,7 @@ func (h *MCPHandler) registerTools() {
 	)
 	h.AddTool(
 		mcp.NewTool("traces_errors",
-			mcp.WithDescription("Top error reasons across distributed traces — grouped by endpoint, with a sample trace_id and the error message for each. Use after traces_summary identifies a high-error endpoint."),
+			mcp.WithDescription("Top trace errors by endpoint with a sample trace_id and error message. Each group has a count of observed errors and a share (count / total_errors). total_errors counts errors after the service and span filters, before list truncation. total counts groups."),
 			mcp.WithString("service", mcp.Description("Filter to one service.name.")),
 			mcp.WithString("span", mcp.Description("Filter to one SpanName.")),
 			mcp.WithString("from", mcp.Description("Start time. Epoch ms or relative like 'now-1h'. Default: the server's configured default time range (1h unless overridden).")),
@@ -1391,9 +1391,33 @@ func (h *MCPHandler) toolTracesErrors(ctx context.Context, req mcp.CallToolReque
 	if errResult != nil {
 		return errResult, nil
 	}
-	errs := res.Errors
+	return mcpTracesErrorsResult(res)
+}
+
+type mcpTraceError struct {
+	model.TraceErrorsStat
+	Share float32 `json:"share"`
+}
+
+type mcpTracesErrors struct {
+	TotalErrors float32 `json:"total_errors"`
+	mcpList
+}
+
+func mcpTracesErrorsResult(res *overview.Traces) (*mcp.CallToolResult, error) {
+	errs := make([]mcpTraceError, len(res.Errors))
+	for i, group := range res.Errors {
+		errs[i].TraceErrorsStat = group
+		if res.TotalErrors > 0 {
+			errs[i].Share = group.Count / res.TotalErrors
+		}
+	}
 	sort.Slice(errs, func(i, j int) bool { return errs[i].Count > errs[j].Count })
-	return mcpJSONList(errs, "only the most frequent errors are returned, narrow with service and span")
+	fitted, err := mcpFitToBudget(errs, "only the most frequent errors are returned, narrow with service and span")
+	if err != nil {
+		return nil, err
+	}
+	return MCPJSON(mcpTracesErrors{TotalErrors: res.TotalErrors, mcpList: fitted})
 }
 
 func (h *MCPHandler) toolTracesOutliers(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
