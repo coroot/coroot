@@ -452,7 +452,7 @@ func (q LogQuery) filters(attr *string) ([]string, []any) {
 func messageTokensExpr(tokens []string, prefix string, args *[]any) string {
 	var ands []string
 	for i, m := range tokens {
-		set := utils.NewStringSet(m, strings.ToLower(m), strings.ToUpper(m), strings.Title(m))
+		set := utils.NewStringSet(m, strings.ToLower(m), strings.ToUpper(m), strings.Title(strings.ToLower(m)))
 		var ors []string
 		for j, s := range set.Items() {
 			name := fmt.Sprintf("%s_%d_%d", prefix, i, j)
