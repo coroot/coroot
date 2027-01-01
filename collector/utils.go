@@ -5,9 +5,11 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
+	"net/http"
 	"strconv"
 
 	"github.com/golang/snappy"
@@ -24,6 +26,17 @@ func attributesToMap(kv []*v1.KeyValue) map[string]string {
 }
 
 const maxValueDepth = 4
+
+// maxBodySize limits the decompressed size of a logs or traces request.
+const maxBodySize = 64 << 20
+
+func bodyErrorStatus(err error, fallback int) int {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return http.StatusRequestEntityTooLarge
+	}
+	return fallback
+}
 
 func valueToString(value *v1.AnyValue) string {
 	return valueToStringDepth(value, 0)
@@ -94,7 +107,7 @@ func getDecoder(encoding string, body io.ReadCloser) (io.ReadCloser, error) {
 	case "snappy":
 		r := snappy.NewReader(body)
 		b := new(bytes.Buffer)
-		_, err := io.Copy(b, r)
+		_, err := io.Copy(b, http.MaxBytesReader(nil, io.NopCloser(r), maxBodySize))
 		if err != nil {
 			return nil, err
 		}
