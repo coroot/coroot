@@ -31,14 +31,14 @@ func (c *Collector) Logs(w http.ResponseWriter, r *http.Request) {
 
 	decoder, err := getDecoder(r.Header.Get("Content-Encoding"), r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, err.Error(), bodyErrorStatus(err, http.StatusBadRequest))
 		return
 	}
 
-	data, err := io.ReadAll(decoder)
+	data, err := io.ReadAll(http.MaxBytesReader(w, decoder, maxBodySize))
 	if err != nil {
 		klog.Errorln(err)
-		http.Error(w, "", http.StatusInternalServerError)
+		http.Error(w, "", bodyErrorStatus(err, http.StatusInternalServerError))
 		return
 	}
 	rows := getLogRows()
